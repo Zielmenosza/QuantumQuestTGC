@@ -125,8 +125,8 @@ public final class DuelChecks {
             int attacker = game.state(0) == Duel.State.STRIKE ? 0 : 1;
             if (attacker == 0) strikes++;
             check(game.state(1 - attacker) == Duel.State.GUARD);
-            check(game.hp(attacker) == 100 && game.hp(1 - attacker) == 96);
-            check(game.shield(1 - attacker) == 0 && !game.observe());
+            check(game.hp(attacker) == 100 && game.hp(1 - attacker) == (attacker == 0 ? 100 : 96));
+            check(game.shield(1 - attacker) == (attacker == 0 ? 4 : 0) && !game.observe());
             advance(game, 3);
             check(!game.observe() && !game.entangle());
         }
@@ -137,7 +137,7 @@ public final class DuelChecks {
             do {
                 game = new Duel(seed++);
                 game.reveal();
-                check(seed < 100);
+                check(seed < 1000);
             } while (!game.hand().contains(card));
             check(game.play(game.hand().indexOf(card)));
             int expected = card == Duel.Card.EMBER ? 70 : 30;
@@ -149,7 +149,71 @@ public final class DuelChecks {
         }
     }
 
+    private static void heroesAndGate() throws Exception {
+        check(Duel.Card.values().length == 30);
+        for (Duel.Hero hero : Duel.Hero.values()) {
+            Duel game = new Duel(41, hero, Duel.Hero.REX);
+            check(!game.power() && !game.openGate() && game.reveal());
+            if (hero == Duel.Hero.LUNA) check(!game.power() && game.observe());
+            int shield = game.shield(0);
+            check(game.power() && !game.power() && copy(game).used(0));
+            switch (hero) {
+                case THORNE: check(game.shield(0) == 14); break;
+                case REX: check(game.hp(1) == 96); break;
+                case LUNA: check(game.energy() == 2 && game.shield(0) == shield + 12); break;
+                case NYX: check(game.shield(0) == 7 && game.shield(1) == 1); break;
+            }
+        }
+        boolean defended = false, broken = false;
+        for (int seed = 0; seed < 100 && !(defended && broken); seed++) {
+            Duel g = new Duel(seed);
+            check(g.reveal() && !g.openGate());
+            while (g.turn() < 11) {
+                if (g.active() == 0) {
+                    for (int i = g.count(0) - 1; i >= 0; i--) {
+                        if (!g.charged(0, g.hand().get(i).element)) g.play(i);
+                    }
+                }
+                advance(g, g.turn() + 1);
+            }
+            if (!g.canOpen()) continue;
+            check(g.openGate() && !g.openGate() && g.energy() == 0);
+            advance(g, 12);
+            Duel save = copy(g);
+            if (save.shield(0) <= 10) {
+                check(save.power() && save.gate(0) == 0 && save.charges(0) == 0);
+                broken = true;
+            }
+            advance(g, 13);
+            check(g.gate(0) == 1 && g.winner() < 0);
+            advance(g, 14);
+            check(g.endTurn() && g.questWin() && g.winner() == 0 && g.hp(1) > 0);
+            check(!g.power() && !g.openGate() && !g.endTurn());
+            defended = true;
+        }
+        check(defended && broken);
+    }
+
+    private static void compare(DuelBot.Level high, DuelBot.Level low) {
+        int won = 0;
+        for (int i = 0; i < 1200; i++) {
+            Duel g = new Duel(i / 2, Duel.Hero.values()[i / 2 % 4], Duel.Hero.values()[i / 8 % 4]);
+            int seat = i % 2;
+            while (g.winner() < 0) {
+                int turn = g.turn();
+                DuelBot.takeTurn(g, g.active() == seat ? high : low);
+                check(g.winner() >= 0 || (g.covered() && g.turn() == turn + 1 && turn < 80));
+                verify(g);
+            }
+            if (g.winner() == seat) won++;
+        }
+        System.out.println(high + " vs " + low + ": " + won + "/1200");
+    }
+
     public static void main(String[] args) throws Exception {
+        compare(DuelBot.Level.HARD, DuelBot.Level.NORMAL);
+        compare(DuelBot.Level.NORMAL, DuelBot.Level.EASY);
+        heroesAndGate();
         rooms();
         quantum();
         Duel game = new Duel(123);

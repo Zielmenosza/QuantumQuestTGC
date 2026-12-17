@@ -4,13 +4,28 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.EnumSet;
 import java.util.Random;
 
-/** Local v0.2 rules. Every action is synchronous and belongs to the active seat. */
+/** Local v0.3 rules. Every action is synchronous and belongs to the active seat. */
 public final class Duel implements Serializable {
-    private static final long serialVersionUID = 2L;
+    private static final long serialVersionUID = 3L;
     public static final int MAX_HP = 100, HAND_LIMIT = 8, MAX_ENERGY = 10;
 
+    public enum Hero {
+        THORNE("Thorne", "Gain 14 shield"),
+        LUNA("Luna", "Gain 12 shield and recover up to 3 energy"),
+        REX("Rex", "Strike for 12 damage"),
+        NYX("Nyx", "Steal up to 7 shield");
+
+        public final String title, power;
+        Hero(String title, String power) {
+            this.title = title;
+            this.power = power;
+        }
+    }
+
+    public static final int GATE_COST = 7, BREAK_DAMAGE = 2;
     public enum Element { FIRE, WATER, EARTH, ARCANE, SHADOW, QUANTUM }
 
     public enum Room {
@@ -39,7 +54,27 @@ public final class Duel implements Serializable {
         DRAIN(Element.SHADOW, "Shadow Drain", 3, 9, 0, 6),
         GOLEM(Element.EARTH, "Block Golem", 4, 10, 12, 0),
         COMET(Element.ARCANE, "Arcane Comet", 5, 26, 0, 0),
-        NOVA(Element.QUANTUM, "Quantum Nova", 6, 32, 0, 0);
+        NOVA(Element.QUANTUM, "Quantum Nova", 6, 32, 0, 0),
+        SPARK(Element.FIRE, "Spark Trail", 2, 8, 2, 0),
+        PHOENIX(Element.FIRE, "Phoenix Wing", 4, 15, 0, 5),
+        METEOR(Element.FIRE, "Meteor Shower", 5, 24, 0, 0),
+        MIST(Element.WATER, "Mist Veil", 1, 0, 3, 2),
+        SURGE(Element.WATER, "Deep Surge", 4, 14, 0, 6),
+        FORT(Element.EARTH, "Stone Fortress", 3, 0, 17, 0),
+        QUAKE(Element.EARTH, "Fault Line", 5, 18, 8, 0),
+        ROOT(Element.EARTH, "Root Snare", 2, 4, 7, 0),
+        GLYPH(Element.ARCANE, "Glyph Pulse", 1, 3, 2, 0),
+        AEGIS(Element.ARCANE, "Arcane Aegis", 4, 8, 14, 0),
+        STAR(Element.ARCANE, "Star Bloom", 3, 7, 4, 4),
+        FANG(Element.SHADOW, "Night Fang", 2, 7, 0, 3),
+        VEIL(Element.SHADOW, "Eclipse Veil", 4, 12, 6, 3),
+        CURSE(Element.SHADOW, "Hollow Curse", 5, 20, 0, 6),
+        WISP(Element.SHADOW, "Dusk Wisp", 1, 4, 0, 1),
+        ECHO(Element.QUANTUM, "Echo Beam", 2, 9, 1, 0),
+        SHIFT(Element.QUANTUM, "Phase Shift", 3, 8, 8, 0),
+        PRISM(Element.QUANTUM, "Prism Core", 4, 16, 4, 0),
+        VORTEX(Element.QUANTUM, "Void Vortex", 5, 19, 4, 3),
+        TIDE(Element.WATER, "Tidal Current", 3, 10, 6, 0);
 
         public final Element element;
         public final String title;
@@ -56,15 +91,22 @@ public final class Duel implements Serializable {
     }
 
     private static final class Seat implements Serializable {
-        private static final long serialVersionUID = 2L;
+        private static final long serialVersionUID = 3L;
         State sentinel = State.PENDING;
         int bias;
         int hp = MAX_HP, shield, fatigue, discarded;
         final ArrayList<Card> deck = new ArrayList<>();
         final ArrayList<Card> hand = new ArrayList<>();
 
-        Seat(Random random) {
-            for (int i = 0; i < 3; i++) Collections.addAll(deck, Card.values());
+        final Hero hero;
+        final EnumSet<Element> elements = EnumSet.noneOf(Element.class);
+        final EnumSet<Card> played = EnumSet.noneOf(Card.class);
+        boolean used;
+        int gate, damageTaken;
+
+        Seat(Random random, Hero hero) {
+            this.hero = hero;
+            Collections.addAll(deck, Card.values());
             Collections.shuffle(deck, random);
             // Guarantee a legal opening play without creating an extra card.
             for (int i = 0; i < deck.size(); i++) {
@@ -100,9 +142,77 @@ public final class Duel implements Serializable {
     private boolean covered = true;
     private String message = "Play a card or end your turn.";
 
-    public Duel(long seed) {
+    private final int threshold;
+    private boolean questWin;
+    private String gateEvent = "";
+    private String actions = "", previous = "";
+
+    public Duel(long seed) { this(seed, Hero.THORNE, Hero.REX); }
+
+    public Duel(long seed, Hero first, Hero second) {
+        this(seed, first, second, BREAK_DAMAGE);
+    }
+
+    Duel(long seed, Hero first, Hero second, int threshold) {
+        this.threshold = threshold;
         random = new Random(seed);
-        seats = new Seat[]{new Seat(random), new Seat(random)};
+        seats = new Seat[]{new Seat(random, first), new Seat(random, second)};
+        seats[1].shield = 8;
+    }
+
+    public Hero hero(int seat) { return seats[seat].hero; }
+    public boolean used(int seat) { return seats[seat].used; }
+    public boolean played(int seat, Card card) { return seats[seat].played.contains(card); }
+    public int charges(int seat) { return seats[seat].elements.size(); }
+    public boolean charged(int seat, Element e) { return seats[seat].elements.contains(e); }
+    public int damageTaken(int seat) { return seats[seat].damageTaken; }
+    public int gate(int seat) { return seats[seat].gate; }
+    public boolean questWin() { return questWin; }
+    public String gateEvent() { return gateEvent; }
+    public String previous() { return previous; }
+
+    private void record(String action) {
+        actions += (actions.isEmpty() ? "" : " · ") + action;
+    }
+
+    public boolean canPower() {
+        if (covered || winner >= 0 || used(active)) return false;
+        if (hero(active) == Hero.LUNA) return energy < capacity();
+        return hero(active) != Hero.NYX || shield(1 - active) > 0;
+    }
+
+    public boolean power() {
+        if (!canPower()) return false;
+        Seat self = seats[active], enemy = seats[1 - active];
+        self.used = true;
+        record(self.hero.title + " power");
+        switch (self.hero) {
+            case THORNE: self.shield += 14; break;
+            case LUNA: self.shield += 12; energy = Math.min(capacity(), energy + 3); break;
+            case REX: hit(enemy, 12); break;
+            case NYX:
+                int taken = Math.min(7, enemy.shield);
+                enemy.shield -= taken;
+                self.shield += taken;
+                break;
+        }
+        if (enemy.hp == 0) winner = active;
+        message = self.hero.title + " · " + self.hero.power;
+        return true;
+    }
+
+    public boolean canOpen() {
+        return !covered && winner < 0 && gate(active) == 0
+                && charges(active) >= 3 && energy >= GATE_COST;
+    }
+
+    public boolean openGate() {
+        if (!canOpen()) return false;
+        energy -= GATE_COST;
+        seats[active].gate = 2;
+        record("Opened portal");
+        message = "Defend your portal for two enemy turns.";
+        return true;
     }
 
     public int active() { return active; }
@@ -172,6 +282,7 @@ public final class Duel implements Serializable {
 
     public boolean entangle() {
         if (!canEntangle()) return false;
+        record("Entangled");
         linked = true;
         message = "Linked. Either player can observe the pair.";
         return true;
@@ -186,11 +297,21 @@ public final class Duel implements Serializable {
         target.shield -= blocked;
         int lost = Math.min(target.hp, amount - blocked);
         target.hp -= lost;
+        if (target != seats[active] && target.gate > 0) {
+            target.damageTaken += lost;
+            if (target.damageTaken >= threshold) {
+                target.gate = 0;
+                target.elements.clear();
+                gateEvent = "Turn " + turn + ": P" + (2 - active) + " portal broken.";
+                record("Broke portal");
+            }
+        }
         return lost;
     }
 
     public boolean observe() {
         if (!canObserve()) return false;
+        record("Observed");
         energy--;
         boolean attack = random.nextInt(100) < strikeChance(active);
         int attacker = attack ? active : 1 - active;
@@ -236,6 +357,9 @@ public final class Duel implements Serializable {
         if (!canPlay(slot)) return false;
         Seat self = seats[active], target = seats[1 - active];
         Card card = self.hand.remove(slot);
+        self.elements.add(card.element);
+        self.played.add(card);
+        record(card.title);
         self.discarded++;
         energy -= cost(card);
         if (self.sentinel == State.PENDING) {
@@ -255,12 +379,22 @@ public final class Duel implements Serializable {
 
     public boolean endTurn() {
         if (covered || winner >= 0) return false;
+        previous = actions.isEmpty() ? "Passed" : actions;
+        actions = "";
         active = 1 - active;
+        Seat returning = seats[active];
+        returning.damageTaken = 0;
+        if (returning.gate > 0 && --returning.gate == 0) {
+            winner = active;
+            questWin = true;
+            message = "Portal defended for two enemy turns.";
+            return true;
+        }
         turn++;
         if ((turn - 1) % 6 == 0) enterRoom();
         energy = capacity();
         covered = true;
-        // Both players start with five. First extra draw is on their second turn.
+        // Both players draw from their second turn.
         message = turn <= 2 ? "Play a card or end your turn." : seats[active].draw();
         if (hp(active) == 0) {
             winner = 1 - active;
