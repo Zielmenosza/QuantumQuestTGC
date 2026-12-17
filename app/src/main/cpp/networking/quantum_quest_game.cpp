@@ -5,6 +5,7 @@
 #include <iostream> // For outputting debug information
 #include <stdexcept> // For exception handling
 #include <random>
+#include <algorithm>
 
 // Main function to run a test game
 int main() {
@@ -78,16 +79,21 @@ void QuantumQuestGame::startNewGame() {
 
     // Example: Create a deck of cards and shuffle it
     std::vector<std::shared_ptr<Card>> deck;
-    deck.push_back(std::make_shared<SpecificCard>("Card 1", "Description 1", 1));
-    deck.push_back(std::make_shared<SpecificCard>("Card 2", "Description 2", 2));
-    // ... add more cards to the deck
+    constexpr int openingHand = 5;
+    for (int i = 0; i < openingHand; ++i) {
+        deck.push_back(std::make_shared<SpecificCard>("Card 1", "Description 1", 1));
+        deck.push_back(std::make_shared<SpecificCard>("Card 2", "Description 2", 2));
+    }
+    if (deck.size() < playerOrder.size() * openingHand) {
+        throw std::logic_error("Insufficient cards for opening hands");
+    }
 
     std::random_device rd;
     std::mt19937 g(rd());
     std::shuffle(deck.begin(), deck.end(), g);
 
     // Deal cards to players (example: 5 cards each)
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < openingHand; ++i) {
         for(PlayerID id : playerOrder) {
             players[id].addToHand(deck.back());
             deck.pop_back();

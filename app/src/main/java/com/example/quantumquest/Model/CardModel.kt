@@ -10,7 +10,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.quantumquest.data.AndroidGameDataRepository
 import com.example.quantumquest.data.CardDefinition
-import com.example.quantumquest.managers.GameManager
 
 data class CardModel(
     val id: Int,
@@ -30,7 +29,7 @@ data class CardModel(
 }
 
 @Composable
-fun QuantumQuestCardHand(cards: List<CardModel>, onEndTurn: () -> Unit = {}) {
+fun QuantumQuestCardHand(cards: List<CardModel>) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -39,16 +38,12 @@ fun QuantumQuestCardHand(cards: List<CardModel>, onEndTurn: () -> Unit = {}) {
             verticalArrangement = Arrangement.Top,
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
         ) {
-            Text(text = "Your Hand", style = MaterialTheme.typography.headlineMedium)
+            Text(text = "Card catalogue", style = MaterialTheme.typography.headlineMedium)
             Spacer(modifier = Modifier.height(16.dp))
             LazyColumn {
                 items(cards) { card ->
                     CardItem(card = card)
                 }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onEndTurn) {
-                Text("End Turn")
             }
         }
     }
@@ -61,19 +56,6 @@ fun AssetBackedCardHand() {
         AndroidGameDataRepository(context).loadCards().map(CardModel::fromDefinition)
     }
     QuantumQuestCardHand(cards = cards)
-}
-
-@Composable
-fun AnotherFunctionName(gameManager: GameManager) {
-    val playerHand: List<CardModel> = gameManager.getPlayerHand()
-    QuantumQuestCardHand(
-        cards = playerHand,
-        onEndTurn = {
-            if (!gameManager.playNextTurn()) {
-                gameManager.startNewGame()
-            }
-        },
-    )
 }
 
 @Composable

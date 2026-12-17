@@ -5,7 +5,7 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.MaterialTheme
-import com.example.quantumquest.Model.AssetBackedCardHand
+import com.example.quantumquest.duel.DuelScreen
 import com.example.quantumquest.R
 
 class GameActivity : AppCompatActivity() {
@@ -21,7 +21,7 @@ class GameActivity : AppCompatActivity() {
 
         setContent {
             MaterialTheme {
-                AssetBackedCardHand()
+                DuelScreen()
             }
         }
     }
