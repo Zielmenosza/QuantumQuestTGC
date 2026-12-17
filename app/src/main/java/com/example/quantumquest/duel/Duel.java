@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.EnumSet;
 import java.util.Random;
 
-/** Local v0.4 rules. Every action is synchronous and belongs to the active seat. */
+/** Local v0.5 rules. Every action is synchronous and belongs to the active seat. */
 public final class Duel implements Serializable {
-    private static final long serialVersionUID = 4L;
+    private static final long serialVersionUID = 5L;
     public static final int MAX_HP = 100, HAND_LIMIT = 8, MAX_ENERGY = 10;
 
     public enum Lane { FORGE, NEXUS, BASTION }
@@ -86,7 +86,11 @@ public final class Duel implements Serializable {
         SHIFT(Element.QUANTUM, "Phase Shift", 3, 8, 8, 0),
         PRISM(Element.QUANTUM, "Prism Core", 4, 16, 4, 0),
         VORTEX(Element.QUANTUM, "Void Vortex", 5, 19, 4, 3),
-        TIDE(Element.WATER, "Tidal Current", 3, 10, 6, 0);
+        TIDE(Element.WATER, "Tidal Current", 3, 10, 6, 0),
+        RAMPART(Element.EARTH, "Rex’s Rampart", 3, 6, 12, 0),
+        STARFALL(Element.ARCANE, "Luna’s Starfall", 4, 18, 0, 5),
+        BULWARK(Element.QUANTUM, "Thorne’s Bulwark", 5, 10, 18, 0),
+        SPHINX(Element.SHADOW, "Nyx’s Riddle", 6, 24, 6, 4);
 
         public final Element element;
         public final String title;
@@ -103,7 +107,7 @@ public final class Duel implements Serializable {
     }
 
     private static final class Seat implements Serializable {
-        private static final long serialVersionUID = 4L;
+        private static final long serialVersionUID = 5L;
         State sentinel = State.PENDING;
         int bias;
         int hp = MAX_HP, shield, fatigue, discarded;
@@ -179,6 +183,8 @@ public final class Duel implements Serializable {
         seats = new Seat[]{new Seat(random, first, one), new Seat(random, second, two)};
         seats[1].shield = 8;
     }
+
+    void addBossArmor(int amount) { seats[1].shield += amount; }
 
     public Hero hero(int seat) { return seats[seat].hero; }
     public boolean used(int seat) { return seats[seat].used; }

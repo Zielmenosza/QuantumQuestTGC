@@ -12,10 +12,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.example.quantumquest.Model.AssetBackedCardHand
+import android.media.ToneGenerator
 
 @Composable
-fun DuelScreen() {
+fun DuelScreen(catalogueView: (@Composable () -> Unit)? = null) {
+    WithQuestArt { DuelContent(catalogueView) }
+}
+
+@Composable
+private fun DuelContent(catalogueView: (@Composable () -> Unit)?) {
     var duel by rememberSaveable {
         mutableStateOf(Duel(System.nanoTime()), neverEqualPolicy())
     }
@@ -24,13 +29,24 @@ fun DuelScreen() {
     var first by rememberSaveable { mutableStateOf(0) }
     var second by rememberSaveable { mutableStateOf(2) }
     val heroes = Duel.Hero.values()
-    val modes = listOf("Pass and play", "Easy", "Normal", "Hard")
+    val modes = listOf("Pass and play", "Easy", "Normal", "Hard", "Campaign")
     var catalogue by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("duel-decks", 0) }
+    var cleared by remember { mutableStateOf(Campaign.clamp(prefs.getInt("cleared", 0))) }
+    var stage by rememberSaveable { mutableStateOf(minOf(cleared, 3)) }
+    val campaign = mode == 4
+    val encounter = Campaign.Stage.values()[stage]
+    var sound by remember { mutableStateOf(prefs.getBoolean("cues", true)) }
+    val cue = rememberCue(sound)
+    var effectHero by remember { mutableStateOf<Duel.Hero?>(null) }
+    fun readDeck(key: String): IntArray {
+        val list = DeckList.decode(prefs.getString(key, null))
+        return if (Campaign.legal(list, cleared)) list else DeckList.starter()
+    }
     var edit by rememberSaveable { mutableStateOf(-1) }
-    var deckOne by rememberSaveable { mutableStateOf(DeckList.decode(prefs.getString("p0", null))) }
-    var deckTwo by rememberSaveable { mutableStateOf(DeckList.decode(prefs.getString("p1", null))) }
+    var deckOne by rememberSaveable { mutableStateOf(readDeck("p0")) }
+    var deckTwo by rememberSaveable { mutableStateOf(readDeck("p1")) }
     var lane by rememberSaveable { mutableStateOf(Duel.Lane.NEXUS) }
     var event by remember { mutableStateOf(0) }
     var effectCard by remember { mutableStateOf<Duel.Card?>(null) }
@@ -45,43 +61,60 @@ fun DuelScreen() {
             modifier = Modifier.safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("QUANTUM QUEST   /   DUEL   /   0.4", color = mint, style = MaterialTheme.typography.labelLarge)
+            Text("QUANTUM QUEST   /   DUEL   /   0.5", color = mint, style = MaterialTheme.typography.labelLarge)
             if (edit >= 0) {
-                CollectionEditor(if (edit == 0) deckOne else deckTwo, save = { cards ->
+                CollectionEditor(if (edit == 0) deckOne else deckTwo, cleared, save = { cards ->
                     prefs.edit().putString("p$edit", DeckList.encode(cards)).apply()
                     if (edit == 0) deckOne = cards else deckTwo = cards
                     edit = -1
                 }, cancel = { edit = -1 })
             } else if (catalogue) {
                 Button(onClick = { catalogue = false }) { Text("Back to duel") }
-                AssetBackedCardHand()
+                catalogueView?.invoke()
             } else if (setup) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Choose your duel", style = MaterialTheme.typography.headlineMedium)
                     Text("Tap a selection to cycle through the options.")
                     Button(onClick = { mode = (mode + 1) % modes.size }) {
-                        Text(if (mode == 0) modes[0] else "Solo · ${modes[mode]} AI")
+                        Text(if (campaign) "Campaign · $cleared/4 cleared" else if (mode == 0) modes[0] else "Solo · ${modes[mode]} AI")
                     }
                     Button(onClick = { first = (first + 1) % heroes.size }) {
                         Text("Player 1 · ${heroes[first].title}")
                     }
-                    Text(heroes[first].power)
-                    Button(onClick = { second = (second + 1) % heroes.size }) {
-                        Text("Opponent · ${heroes[second].title}")
+                    HeroPanel(heroes[first], "Your hero")
+                    if (campaign) {
+                        Button(onClick = { stage = (stage + 1) % minOf(4, cleared + 1) }) {
+                            Text("Stage ${stage + 1} · ${encounter.title}")
+                        }
+                        HeroPanel(encounter.rival, "${encounter.rival.title} · ${encounter.level}")
+                        Text("Boss shield bonus +${encounter.armor} · Reward: ${encounter.reward.title}")
+                        Text("Campaign opponents bring fixed decks. Win to unlock the next stage.")
+                    } else {
+                        Button(onClick = { second = (second + 1) % heroes.size }) {
+                            Text("Opponent · ${heroes[second].title}")
+                        }
+                        HeroPanel(heroes[second], "Rival")
                     }
-                    Text(heroes[second].power)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Combat sounds   ")
+                        Switch(checked = sound, onCheckedChange = {
+                            sound = it
+                            prefs.edit().putBoolean("cues", it).apply()
+                        })
+                    }
                     Text("Collection & decks", color = mint, style = MaterialTheme.typography.titleMedium)
                     Text("Remove a card to make room for another. Tap Save to keep the deck on this device.")
                     Row {
                         TextButton(onClick = { edit = 0 }) { Text("Player 1 · ${deckOne.count { it > 0 }} types", color = mint) }
-                        TextButton(onClick = { edit = 1 }) { Text("Rival · ${deckTwo.count { it > 0 }} types", color = mint) }
+                        if (!campaign) TextButton(onClick = { edit = 1 }) { Text("Rival · ${deckTwo.count { it > 0 }} types", color = mint) }
                     }
                     Text("Each hero has one free power per duel. Player 2 starts with 8 shield. Win by reducing the rival to 0 HP or defending a portal.")
-                    TextButton(onClick = { catalogue = true }) { Text("Original card catalogue", color = mint) }
+                    if (catalogueView != null) TextButton(onClick = { catalogue = true }) { Text("Original card catalogue", color = mint) }
                 }
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
-                    duel = Duel(System.nanoTime(), heroes[first], heroes[second], deckOne, deckTwo).also {
+                    duel = (if (campaign) Campaign.start(System.nanoTime(), cleared, stage, heroes[first], deckOne)
+                        else Duel(System.nanoTime(), heroes[first], heroes[second], deckOne, deckTwo)).also {
                         if (mode != 0) it.reveal()
                     }
                     event = 0
@@ -89,12 +122,29 @@ fun DuelScreen() {
                     setup = false
                 }) { Text("Start duel") }
             } else if (game.winner() >= 0) {
+                LaunchedEffect(game) {
+                    cue(if (game.winner() == 0) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_NACK)
+                    if (campaign) {
+                        val next = Campaign.after(cleared, stage, game.winner())
+                        if (next > cleared) {
+                            prefs.edit().putInt("cleared", next).apply()
+                            cleared = next
+                        }
+                    }
+                }
                 val victor = if (mode == 0) "Player ${game.winner() + 1}" else if (game.winner() == 0) "You" else "AI"
                 Text("$victor · ${if (game.questWin()) "Portal victory" else "Combat victory"}",
                     style = MaterialTheme.typography.headlineMedium)
                 Text("Round ${game.round()} · ${game.hero(game.winner()).title}")
                 Text(game.message())
-                Button(onClick = { setup = true }) { Text("New duel") }
+                if (campaign && game.winner() == 0) {
+                    Art(35, "Reward chest", Modifier.size(72.dp))
+                    Text("Collection · ${encounter.reward.title} available", color = mint)
+                }
+                Button(onClick = {
+                    if (campaign) stage = minOf(3, cleared)
+                    setup = true
+                }) { Text("Return to setup") }
             } else if (game.covered()) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -105,7 +155,7 @@ fun DuelScreen() {
                     Text("${game.room().title} · ${game.room().rule}", color = mint)
                     Text("Reduce your opponent to 0 HP. Shields absorb damage first. Energy refills and grows each round. Empty decks cause increasing HP loss.")
                     Button(onClick = { if (game.reveal()) duel = game }) { Text("Reveal my hand") }
-                    TextButton(onClick = { catalogue = true }) { Text("Original card catalogue", color = mint) }
+                    if (catalogueView != null) TextButton(onClick = { catalogue = true }) { Text("Original card catalogue", color = mint) }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -141,7 +191,14 @@ fun DuelScreen() {
                                 Text(game.hero(game.active()).power + " · once per duel")
                                 Button(enabled = game.canPower(),
                                     colors = ButtonDefaults.buttonColors(disabledContentColor = Color.LightGray),
-                                    onClick = { if (game.power()) duel = game }) { Text("Use hero power") }
+                                    onClick = { if (game.power()) {
+                                        effectCard = null
+                                        effectHero = game.hero(game.active())
+                                        effectText = game.message()
+                                        cue(ToneGenerator.TONE_PROP_ACK)
+                                        event++
+                                        duel = game
+                                    } }) { Text("Use hero power") }
                             }
                             Text("Play 3 different elements and spend ${Duel.GATE_COST} energy. Defend for 2 enemy turns. Losing ${Duel.BREAK_DAMAGE} HP in one enemy turn breaks the portal and clears charges.",
                                 style = MaterialTheme.typography.bodySmall)
@@ -180,6 +237,8 @@ fun DuelScreen() {
                                                     disabledContainerColor = ink, disabledContentColor = Color.LightGray),
                                                 onClick = {
                                                     if (quantum.observe()) {
+                                                        effectHero = null
+                                                        cue(ToneGenerator.TONE_PROP_BEEP2)
                                                         effectCard = null
                                                         effectText = quantum.lastObservation()
                                                         event++
@@ -213,6 +272,8 @@ fun DuelScreen() {
                                             enabled = game.canPlay(slot),
                                             onClick = {
                                                 if (game.play(slot, lane)) {
+                                                    effectHero = null
+                                                    cue(if (card.damage > 0) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK)
                                                     effectCard = card
                                                     effectLane = lane
                                                     effectText = card.title + " → " + lane.name
@@ -239,7 +300,16 @@ fun DuelScreen() {
                             event = 0
                             lane = Duel.Lane.NEXUS
                             if (mode != 0 && game.winner() < 0) {
-                                DuelBot.takeTurn(game, DuelBot.Level.values()[mode - 1])
+                                val hpBefore = game.hp(0)
+                                val usedBefore = game.used(1)
+                                DuelBot.takeTurn(game, if (campaign) encounter.level else DuelBot.Level.values()[mode - 1])
+                                if (game.hp(0) < hpBefore) cue(ToneGenerator.TONE_PROP_NACK)
+                                if (!usedBefore && game.used(1)) {
+                                    effectHero = game.hero(1)
+                                    effectCard = null
+                                    effectText = "${game.hero(1).title} · ${game.hero(1).power}"
+                                    event = game.turn() * 100
+                                }
                                 if (game.winner() < 0) game.reveal()
                             }
                             duel = game
@@ -249,8 +319,8 @@ fun DuelScreen() {
                 ) { Text("End turn") }
             }
         }
-        if (event > 0 && !game.covered() && !setup) {
-            Pulse(event, effectCard, effectLane, effectText)
+        if (event != 0 && !game.covered() && !setup) {
+            Pulse(event, effectCard, effectLane, effectText, effectHero)
         }
     }
 }

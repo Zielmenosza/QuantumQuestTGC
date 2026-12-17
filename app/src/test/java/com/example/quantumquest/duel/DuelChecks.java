@@ -150,7 +150,7 @@ public final class DuelChecks {
     }
 
     private static void heroesAndGate() throws Exception {
-        check(Duel.Card.values().length == 30);
+        check(Duel.Card.values().length == 34);
         for (Duel.Hero hero : Duel.Hero.values()) {
             Duel game = new Duel(41, hero, Duel.Hero.REX);
             check(!game.power() && !game.openGate() && game.reveal());
@@ -275,7 +275,47 @@ public final class DuelChecks {
         System.out.println("Passed lane captures, bonuses, deck validation and 300 custom duels");
     }
 
+    private static void campaign() throws Exception {
+        int[] deck = DeckList.starter();
+        int cleared = 0;
+        for (Campaign.Stage stage : Campaign.Stage.values()) {
+            int index = stage.ordinal();
+            check(Campaign.legal(deck, cleared));
+            check(!Campaign.unlocked(stage.reward, cleared));
+            check(Campaign.after(cleared, index, 1) == cleared);
+            check(Campaign.after(cleared, index + 1, 0) == cleared);
+            if (index > 0) {
+                try {
+                    Campaign.start(100, 0, index, Duel.Hero.LUNA, DeckList.starter());
+                    throw new AssertionError("Stage skip");
+                } catch (IllegalArgumentException expected) { /* Locked */ }
+            }
+            int wins = 0;
+            for (int seed = 0; seed < 250; seed++) {
+                Duel g = Campaign.start(seed, cleared, index, Duel.Hero.THORNE, deck);
+                check(g.hero(1) == stage.rival && g.shield(1) == 8 + stage.armor);
+                if (seed == 0) g = copy(g);
+                while (g.winner() < 0) {
+                    check(g.turn() < 80);
+                    DuelBot.takeTurn(g, g.active() == 0 ? DuelBot.Level.HARD : stage.level);
+                    verify(g);
+                }
+                if (g.winner() == 0) wins++;
+            }
+            check(wins > 0);
+            System.out.println(stage.title + " player wins: " + wins + "/250");
+            deck[index]--;
+            deck[stage.reward.ordinal()]++;
+            check(!Campaign.legal(deck, cleared));
+            cleared = Campaign.after(cleared, index, 0);
+            check(Campaign.after(cleared, index, 0) == cleared);
+            check(Campaign.legal(DeckList.decode(DeckList.encode(deck)), cleared));
+        }
+        check(cleared == 4);
+    }
+
     public static void main(String[] args) throws Exception {
+        campaign();
         battlefield();
         compare(DuelBot.Level.HARD, DuelBot.Level.NORMAL);
         compare(DuelBot.Level.NORMAL, DuelBot.Level.EASY);

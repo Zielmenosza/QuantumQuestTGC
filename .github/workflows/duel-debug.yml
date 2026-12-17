@@ -20,4 +20,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Build standalone duel and test rules
+        run: gradle -p offline --no-daemon assembleDebug testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuantumQuest-Offline-debug
+          path: offline/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Enable hardware acceleration on the hosted runner
+        run: sudo chown "$USER" /dev/kvm
+      - name: Install, start and check the setup screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: bash offline/smoke.sh
+  original-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
       - run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest

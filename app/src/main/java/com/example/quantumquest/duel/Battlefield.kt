@@ -14,8 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,62 +24,16 @@ private val panel = Color(0xFF192843)
 private val accents = listOf(0xFFFF8967, 0xFF67DAFF, 0xFF9ADD91, 0xFFCFADFF, 0xFFED8DCF, 0xFF63F2D9)
 private fun tint(card: Duel.Card) = Color(accents[card.element.ordinal])
 
-// Element emblems and a separate constellation for each card.
 @Composable
 private fun Emblem(card: Duel.Card, modifier: Modifier) {
-    val color = tint(card)
-    Canvas(modifier.background(Brush.radialGradient(listOf(color.copy(alpha = .28f), Color.Transparent)))) {
-        val u = size.minDimension / 100f
-        fun point(x: Float, y: Float) = center + Offset((x - 50) * u, (y - 50) * u)
-        fun polygon(vararg coords: Int) {
-            val path = Path()
-            for (i in coords.indices step 2) {
-                val p = point(coords[i].toFloat(), coords[i+1].toFloat())
-                if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-            }
-            path.close()
-            drawPath(path, color)
-        }
-        drawCircle(color.copy(alpha = .4f), 43*u, style = Stroke(1.4f*u))
-        repeat(7) { i ->
-            rotate((card.ordinal * 19 + i * (31 + card.ordinal)) % 360f) {
-                drawCircle(color, (1+i%3)*u, point(50f, 9f + (i*card.ordinal)%10))
-            }
-        }
-        when (card.element) {
-            Duel.Element.FIRE -> {
-                polygon(48,12,71,45,74,34,81,63,64,82,36,82,20,63,30,35,38,49)
-                polygon(51,41,60,61,50,74,39,62)
-                drawCircle(panel, 9*u, point(50f,65f))
-            }
-            Duel.Element.WATER -> {
-                polygon(50,14,75,54,25,54)
-                drawCircle(color, 25*u, point(50f,54f))
-                drawArc(panel, 30f, 110f, false, point(34f,38f),
-                    androidx.compose.ui.geometry.Size(32*u,32*u), style = Stroke(4*u))
-            }
-            Duel.Element.EARTH -> {
-                polygon(12,68,41,23,54,45,65,32,88,68)
-                drawLine(panel, point(34f,53f), point(46f,40f), 4*u)
-                drawLine(color, point(28f,76f), point(72f,76f), 3*u)
-            }
-            Duel.Element.ARCANE -> repeat(2) { i ->
-                rotate(45f*i) { polygon(50,13,57,43,87,50,57,57,50,87,43,57,13,50,43,43) }
-            }
-            Duel.Element.SHADOW -> {
-                drawCircle(color, 29*u)
-                drawCircle(panel, 25*u, point(61f,41f))
-                drawCircle(color, 5*u, point(66f,38f))
-            }
-            Duel.Element.QUANTUM -> {
-                repeat(3) { i -> rotate(60f*i) {
-                    drawOval(color, point(15f,37f), androidx.compose.ui.geometry.Size(70*u,26*u),
-                        style = Stroke(3*u))
-                } }
-                drawCircle(Color.White, 5*u)
-            }
-        }
+    val tile = when (card) {
+        Duel.Card.RAMPART -> 32
+        Duel.Card.STARFALL -> 31
+        Duel.Card.BULWARK -> 30
+        Duel.Card.SPHINX -> 33
+        else -> card.ordinal
     }
+    Art(tile, card.title, modifier)
 }
 
 @Composable
@@ -96,7 +48,7 @@ internal fun BattleCard(card: Duel.Card, cost: Int, damage: Int, shield: Int,
             Text(card.element.name, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text("◆ $cost", color = gold, fontWeight = FontWeight.Bold)
         }
-        Emblem(card, Modifier.fillMaxWidth().height(76.dp))
+        Emblem(card, Modifier.size(112.dp))
         Text(card.title, fontWeight = FontWeight.Bold, color = Color.White)
         Text(listOfNotNull("$damage hit".takeIf { damage > 0 }, "+$shield shield".takeIf { shield > 0 },
             "+${card.heal} HP".takeIf { card.heal > 0 }).joinToString(" · "),
@@ -106,7 +58,7 @@ internal fun BattleCard(card: Duel.Card, cost: Int, damage: Int, shield: Int,
 }
 
 @Composable
-internal fun CollectionEditor(initial: IntArray, save: (IntArray) -> Unit, cancel: () -> Unit) {
+internal fun CollectionEditor(initial: IntArray, cleared: Int, save: (IntArray) -> Unit, cancel: () -> Unit) {
     var counts by rememberSaveable { mutableStateOf(initial.copyOf()) }
     val size = counts.sum()
     val error = DeckList.error(counts)
@@ -124,7 +76,9 @@ internal fun CollectionEditor(initial: IntArray, save: (IntArray) -> Unit, cance
                     for (card in pair) {
                         val i = card.ordinal
                         BattleCard(card, card.cost, card.damage, card.shield, Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!Campaign.unlocked(card, cleared)) {
+                                Text("Locked · Stage ${Campaign.Stage.values().first { it.reward == card }.ordinal + 1}", color = gold)
+                            } else Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(enabled = counts[i] > 0, onClick = {
                                     counts = counts.copyOf().also { it[i]-- }
                                 }) { Text("−", fontSize = 22.sp) }
@@ -182,7 +136,7 @@ internal fun Lanes(game: Duel, selected: Duel.Lane, revision: Int, select: (Duel
 }
 
 @Composable
-internal fun Pulse(event: Int, card: Duel.Card?, lane: Duel.Lane, label: String) {
+internal fun Pulse(event: Int, card: Duel.Card?, lane: Duel.Lane, label: String, hero: Duel.Hero?) {
     val phase = remember { Animatable(1f) }
     LaunchedEffect(event) {
         if (event > 0) {
@@ -210,6 +164,7 @@ internal fun Pulse(event: Int, card: Duel.Card?, lane: Duel.Lane, label: String)
             }
             drawCircle(Color.White.copy(alpha = 1f-t), 10.dp.toPx(), at)
         }
+        if (hero != null) PowerBurst(hero, t)
         Text(label, Modifier.background(panel, RoundedCornerShape(12.dp)).padding(12.dp), color = color)
     }
 }

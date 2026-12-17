@@ -10,7 +10,7 @@ public final class DeckList {
     public static final int SIZE = 30, LIMIT = 3;
     public static int[] starter() {
         int[] counts = new int[Duel.Card.values().length];
-        Arrays.fill(counts, 1);
+        Arrays.fill(counts, 0, SIZE, 1);
         return counts;
     }
 

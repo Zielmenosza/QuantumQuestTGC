@@ -21,7 +21,7 @@ class GameActivity : AppCompatActivity() {
 
         setContent {
             MaterialTheme {
-                DuelScreen()
+                DuelScreen { com.example.quantumquest.Model.AssetBackedCardHand() }
             }
         }
     }
