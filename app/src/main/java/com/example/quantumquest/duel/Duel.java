@@ -7,10 +7,22 @@ import java.util.List;
 import java.util.EnumSet;
 import java.util.Random;
 
-/** Local v0.3 rules. Every action is synchronous and belongs to the active seat. */
+/** Local v0.4 rules. Every action is synchronous and belongs to the active seat. */
 public final class Duel implements Serializable {
-    private static final long serialVersionUID = 3L;
+    private static final long serialVersionUID = 4L;
     public static final int MAX_HP = 100, HAND_LIMIT = 8, MAX_ENERGY = 10;
+
+    public enum Lane { FORGE, NEXUS, BASTION }
+    private final int[] owners = {-1, -1, -1};
+    private final Card[] deployed = new Card[3];
+
+    public int owner(Lane lane) { return owners[lane.ordinal()]; }
+    public Card deployed(Lane lane) { return deployed[lane.ordinal()]; }
+    public int held(int seat) {
+        int count = 0;
+        for (int owner : owners) if (owner == seat) count++;
+        return count;
+    }
 
     public enum Hero {
         THORNE("Thorne", "Gain 14 shield"),
@@ -91,7 +103,7 @@ public final class Duel implements Serializable {
     }
 
     private static final class Seat implements Serializable {
-        private static final long serialVersionUID = 3L;
+        private static final long serialVersionUID = 4L;
         State sentinel = State.PENDING;
         int bias;
         int hp = MAX_HP, shield, fatigue, discarded;
@@ -104,9 +116,9 @@ public final class Duel implements Serializable {
         boolean used;
         int gate, damageTaken;
 
-        Seat(Random random, Hero hero) {
+        Seat(Random random, Hero hero, int[] list) {
             this.hero = hero;
-            Collections.addAll(deck, Card.values());
+            deck.addAll(DeckList.expand(list));
             Collections.shuffle(deck, random);
             // Guarantee a legal opening play without creating an extra card.
             for (int i = 0; i < deck.size(); i++) {
@@ -154,9 +166,17 @@ public final class Duel implements Serializable {
     }
 
     Duel(long seed, Hero first, Hero second, int threshold) {
+        this(seed, first, second, threshold, DeckList.starter(), DeckList.starter());
+    }
+
+    public Duel(long seed, Hero first, Hero second, int[] one, int[] two) {
+        this(seed, first, second, BREAK_DAMAGE, one, two);
+    }
+
+    private Duel(long seed, Hero first, Hero second, int threshold, int[] one, int[] two) {
         this.threshold = threshold;
         random = new Random(seed);
-        seats = new Seat[]{new Seat(random, first), new Seat(random, second)};
+        seats = new Seat[]{new Seat(random, first, one), new Seat(random, second, two)};
         seats[1].shield = 8;
     }
 
@@ -353,26 +373,38 @@ public final class Duel implements Serializable {
                 && cost(self.hand.get(slot)) <= energy;
     }
 
-    public boolean play(int slot) {
-        if (!canPlay(slot)) return false;
+    public int damage(Card card, Lane lane) {
+        return damage(card) + (lane == Lane.FORGE && card.damage > 0 ? 2 : 0);
+    }
+
+    public int protection(Card card, Lane lane) {
+        return protection(card) + (lane == Lane.BASTION && card.shield > 0 ? 2 : 0);
+    }
+
+    public boolean play(int slot) { return play(slot, Lane.NEXUS); }
+
+    public boolean play(int slot, Lane lane) {
+        if (lane == null || !canPlay(slot)) return false;
         Seat self = seats[active], target = seats[1 - active];
         Card card = self.hand.remove(slot);
         self.elements.add(card.element);
         self.played.add(card);
-        record(card.title);
+        owners[lane.ordinal()] = active;
+        deployed[lane.ordinal()] = card;
+        record(card.title + " → " + lane);
         self.discarded++;
         energy -= cost(card);
         if (self.sentinel == State.PENDING) {
             int shift = card.element == Element.FIRE ? 20 : card.element == Element.WATER ? -20 : 0;
             self.bias = Math.max(-40, Math.min(40, self.bias + shift));
         }
-        int blocked = Math.min(target.shield, damage(card));
-        int lost = hit(target, damage(card));
-        self.shield += protection(card);
+        int blocked = Math.min(target.shield, damage(card, lane));
+        int lost = hit(target, damage(card, lane));
+        self.shield += protection(card, lane);
         int restored = Math.min(MAX_HP - self.hp, card.heal);
         self.hp += restored;
         message = card.title + "  •  " + lost + " damage, " + blocked + " blocked, +"
-                + protection(card) + " shield, +" + restored + " HP";
+                + protection(card, lane) + " shield, +" + restored + " HP";
         if (target.hp == 0) winner = active;
         return true;
     }
@@ -390,6 +422,9 @@ public final class Duel implements Serializable {
             message = "Portal defended for two enemy turns.";
             return true;
         }
+        // Captures pay off only after the opponent had a chance to contest them.
+        if (owner(Lane.NEXUS) == active) returning.hp = Math.min(MAX_HP, returning.hp + 2);
+        if (held(active) >= 2) returning.shield += 3;
         turn++;
         if ((turn - 1) % 6 == 0) enterRoom();
         energy = capacity();

@@ -1,6 +1,8 @@
 package com.example.quantumquest.duel
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -24,6 +26,16 @@ fun DuelScreen() {
     val heroes = Duel.Hero.values()
     val modes = listOf("Pass and play", "Easy", "Normal", "Hard")
     var catalogue by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("duel-decks", 0) }
+    var edit by rememberSaveable { mutableStateOf(-1) }
+    var deckOne by rememberSaveable { mutableStateOf(DeckList.decode(prefs.getString("p0", null))) }
+    var deckTwo by rememberSaveable { mutableStateOf(DeckList.decode(prefs.getString("p1", null))) }
+    var lane by rememberSaveable { mutableStateOf(Duel.Lane.NEXUS) }
+    var event by remember { mutableStateOf(0) }
+    var effectCard by remember { mutableStateOf<Duel.Card?>(null) }
+    var effectLane by remember { mutableStateOf(Duel.Lane.NEXUS) }
+    var effectText by remember { mutableStateOf("") }
     val mint = Color(0xFF78E6C6)
     val ink = Color(0xFF0D1426)
     Surface(color = ink, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
@@ -33,8 +45,14 @@ fun DuelScreen() {
             modifier = Modifier.safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("QUANTUM QUEST   /   DUEL   /   0.3", color = mint, style = MaterialTheme.typography.labelLarge)
-            if (catalogue) {
+            Text("QUANTUM QUEST   /   DUEL   /   0.4", color = mint, style = MaterialTheme.typography.labelLarge)
+            if (edit >= 0) {
+                CollectionEditor(if (edit == 0) deckOne else deckTwo, save = { cards ->
+                    prefs.edit().putString("p$edit", DeckList.encode(cards)).apply()
+                    if (edit == 0) deckOne = cards else deckTwo = cards
+                    edit = -1
+                }, cancel = { edit = -1 })
+            } else if (catalogue) {
                 Button(onClick = { catalogue = false }) { Text("Back to duel") }
                 AssetBackedCardHand()
             } else if (setup) {
@@ -53,13 +71,21 @@ fun DuelScreen() {
                         Text("Opponent · ${heroes[second].title}")
                     }
                     Text(heroes[second].power)
+                    Text("Collection & decks", color = mint, style = MaterialTheme.typography.titleMedium)
+                    Text("Remove a card to make room for another. Tap Save to keep the deck on this device.")
+                    Row {
+                        TextButton(onClick = { edit = 0 }) { Text("Player 1 · ${deckOne.count { it > 0 }} types", color = mint) }
+                        TextButton(onClick = { edit = 1 }) { Text("Rival · ${deckTwo.count { it > 0 }} types", color = mint) }
+                    }
                     Text("Each hero has one free power per duel. Player 2 starts with 8 shield. Win by reducing the rival to 0 HP or defending a portal.")
                     TextButton(onClick = { catalogue = true }) { Text("Original card catalogue", color = mint) }
                 }
                 Button(modifier = Modifier.fillMaxWidth(), onClick = {
-                    duel = Duel(System.nanoTime(), heroes[first], heroes[second]).also {
+                    duel = Duel(System.nanoTime(), heroes[first], heroes[second], deckOne, deckTwo).also {
                         if (mode != 0) it.reveal()
                     }
+                    event = 0
+                    lane = Duel.Lane.NEXUS
                     setup = false
                 }) { Text("Start duel") }
             } else if (game.winner() >= 0) {
@@ -87,6 +113,7 @@ fun DuelScreen() {
                     Text("${game.energy()} / ${game.capacity()} energy", color = mint)
                 }
                 key(game.turn()) {
+                    var tactics by rememberSaveable(game.turn()) { mutableStateOf(false) }
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -105,95 +132,112 @@ fun DuelScreen() {
                         }
                         if (game.previous().isNotEmpty()) Text("Rival: ${game.previous()}")
                         if (game.gateEvent().isNotEmpty()) Text(game.gateEvent())
-                        if (!game.used(game.active())) {
-                            Text(game.hero(game.active()).power + " · once per duel")
-                            Button(enabled = game.canPower(),
-                                colors = ButtonDefaults.buttonColors(disabledContentColor = Color.LightGray),
-                                onClick = { if (game.power()) duel = game }) { Text("Use hero power") }
+                        Lanes(game, lane, event) { lane = it }
+                        TextButton(onClick = { tactics = !tactics }) {
+                            Text(if (tactics) "Show cards" else "Sentinels · Hero power · Portal", color = mint)
                         }
-                        Text("Play 3 different elements and spend ${Duel.GATE_COST} energy. Defend for 2 enemy turns. Losing ${Duel.BREAK_DAMAGE} HP in one enemy turn breaks the portal and clears charges.",
-                            style = MaterialTheme.typography.bodySmall)
-                        if (game.canOpen()) {
-                            Button(onClick = { if (game.openGate()) duel = game }) {
-                                Text("Open portal · ${Duel.GATE_COST}")
+                        if (tactics) {
+                            if (!game.used(game.active())) {
+                                Text(game.hero(game.active()).power + " · once per duel")
+                                Button(enabled = game.canPower(),
+                                    colors = ButtonDefaults.buttonColors(disabledContentColor = Color.LightGray),
+                                    onClick = { if (game.power()) duel = game }) { Text("Use hero power") }
                             }
-                        }
-                        Surface(color = Color(0xFF1C2A45), contentColor = Color.White,
-                            shape = MaterialTheme.shapes.medium) {
-                            val quantum = duel
-                            Column(Modifier.fillMaxWidth().padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(if (quantum.linked()) "Entangled Sentinels" else "Quantum Sentinels",
-                                    style = MaterialTheme.typography.titleMedium, color = mint)
-                                for (seat in listOf(quantum.active(), 1 - quantum.active())) {
-                                    val label = if (seat == quantum.active()) "You" else "Rival"
-                                    val odds = quantum.strikeChance(seat)
-                                    val status = when (quantum.state(seat)) {
-                                        Duel.State.PENDING -> "$odds% strike · ${100 - odds}% guard"
-                                        Duel.State.STRIKE -> "Strike resolved"
-                                        Duel.State.GUARD -> "Guard resolved"
-                                    }
-                                    Text("$label   $status")
+                            Text("Play 3 different elements and spend ${Duel.GATE_COST} energy. Defend for 2 enemy turns. Losing ${Duel.BREAK_DAMAGE} HP in one enemy turn breaks the portal and clears charges.",
+                                style = MaterialTheme.typography.bodySmall)
+                            if (game.canOpen()) {
+                                Button(onClick = { if (game.openGate()) duel = game }) {
+                                    Text("Open portal · ${Duel.GATE_COST}")
                                 }
-                                if (quantum.state(quantum.active()) == Duel.State.PENDING) {
-                                    Text("Strike deals ${quantum.strike()} damage. Guard adds ${quantum.guard()} shield. Fire adds 20 points to strike odds. Water subtracts 20. Odds stay between 10% and 90%.",
-                                        style = MaterialTheme.typography.bodySmall)
-                                    if (quantum.canEntangle() || quantum.linked()) {
-                                        Text("Entangle for free. Your rival’s Fire lowers your strike odds and their Water raises them. Either player can observe. One guards before the other strikes.",
-                                            style = MaterialTheme.typography.bodySmall)
+                            }
+                            Surface(color = Color(0xFF1C2A45), contentColor = Color.White,
+                                shape = MaterialTheme.shapes.medium) {
+                                val quantum = duel
+                                Column(Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(if (quantum.linked()) "Entangled Sentinels" else "Quantum Sentinels",
+                                        style = MaterialTheme.typography.titleMedium, color = mint)
+                                    for (seat in listOf(quantum.active(), 1 - quantum.active())) {
+                                        val label = if (seat == quantum.active()) "You" else "Rival"
+                                        val odds = quantum.strikeChance(seat)
+                                        val status = when (quantum.state(seat)) {
+                                            Duel.State.PENDING -> "$odds% strike · ${100 - odds}% guard"
+                                            Duel.State.STRIKE -> "Strike resolved"
+                                            Duel.State.GUARD -> "Guard resolved"
+                                        }
+                                        Text("$label   $status")
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(enabled = quantum.canObserve(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink,
-                                                disabledContainerColor = ink, disabledContentColor = Color.LightGray),
-                                            onClick = { if (quantum.observe()) duel = quantum }) { Text("Observe · 1") }
-                                        if (quantum.canEntangle()) {
-                                            TextButton(onClick = { if (quantum.entangle()) duel = quantum }) {
-                                                Text("Entangle", color = mint)
+                                    if (quantum.state(quantum.active()) == Duel.State.PENDING) {
+                                        Text("Strike deals ${quantum.strike()} damage. Guard adds ${quantum.guard()} shield. Fire adds 20 points to strike odds. Water subtracts 20. Odds stay between 10% and 90%.",
+                                            style = MaterialTheme.typography.bodySmall)
+                                        if (quantum.canEntangle() || quantum.linked()) {
+                                            Text("Entangle for free. Your rival’s Fire lowers your strike odds and their Water raises them. Either player can observe. One guards before the other strikes.",
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(enabled = quantum.canObserve(),
+                                                colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink,
+                                                    disabledContainerColor = ink, disabledContentColor = Color.LightGray),
+                                                onClick = {
+                                                    if (quantum.observe()) {
+                                                        effectCard = null
+                                                        effectText = quantum.lastObservation()
+                                                        event++
+                                                        duel = quantum
+                                                    }
+                                                }) { Text("Observe · 1") }
+                                            if (quantum.canEntangle()) {
+                                                TextButton(onClick = { if (quantum.entangle()) duel = quantum }) {
+                                                    Text("Entangle", color = mint)
+                                                }
                                             }
                                         }
+                                    } else {
+                                        Text("New Sentinel next room.", style = MaterialTheme.typography.bodySmall)
                                     }
-                                } else {
-                                    Text("New Sentinel next room.", style = MaterialTheme.typography.bodySmall)
+                                    if (quantum.lastObservation().isNotEmpty()) {
+                                        Text(quantum.lastObservation(), style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
-                                if (quantum.lastObservation().isNotEmpty()) {
-                                    Text(quantum.lastObservation(), style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            if (game.hand().indices.none { game.canPlay(it) }) {
+                                Text("No playable cards. Check abilities or end your turn.")
+                            }
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                game.hand().forEachIndexed { slot, card ->
+                                    BattleCard(card, game.cost(card), game.damage(card, lane),
+                                        game.protection(card, lane), Modifier.width(164.dp)) {
+                                        Button(
+                                            enabled = game.canPlay(slot),
+                                            onClick = {
+                                                if (game.play(slot, lane)) {
+                                                    effectCard = card
+                                                    effectLane = lane
+                                                    effectText = card.title + " → " + lane.name
+                                                    event++
+                                                    duel = game
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = mint, contentColor = ink,
+                                                disabledContainerColor = Color(0xFF273450),
+                                                disabledContentColor = Color(0xFFBAC7E2),
+                                            ),
+                                        ) { Text("Play · ${game.cost(card)}") }
+                                    }
                                 }
                             }
                         }
                         Text(game.message(), color = mint)
-                        if (game.hand().indices.none { game.canPlay(it) }) {
-                            Text(if (game.canObserve()) "Observe or end your turn." else "No playable cards.")
-                        }
-                        game.hand().forEachIndexed { slot, card ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${card.title} · ${card.element.name.lowercase()}", style = MaterialTheme.typography.titleMedium)
-                                    Text(listOfNotNull(
-                                        "${game.damage(card)} damage".takeIf { game.damage(card) > 0 },
-                                        "+${game.protection(card)} shield".takeIf { game.protection(card) > 0 },
-                                        "+${card.heal} HP".takeIf { card.heal > 0 }
-                                    ).joinToString("  •  "), style = MaterialTheme.typography.bodySmall)
-                                }
-                                Button(
-                                    enabled = game.canPlay(slot),
-                                    onClick = { if (game.play(slot)) duel = game },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = mint, contentColor = ink,
-                                        disabledContainerColor = Color(0xFF273450),
-                                        disabledContentColor = Color(0xFFBAC7E2),
-                                    ),
-                                ) { Text("Play · ${game.cost(card)}") }
-                            }
-                        }
                     }
                 }
                 Button(
                     onClick = {
                         if (game.endTurn()) {
+                            event = 0
+                            lane = Duel.Lane.NEXUS
                             if (mode != 0 && game.winner() < 0) {
                                 DuelBot.takeTurn(game, DuelBot.Level.values()[mode - 1])
                                 if (game.winner() < 0) game.reveal()
@@ -204,6 +248,9 @@ fun DuelScreen() {
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("End turn") }
             }
+        }
+        if (event > 0 && !game.covered() && !setup) {
+            Pulse(event, effectCard, effectLane, effectText)
         }
     }
 }

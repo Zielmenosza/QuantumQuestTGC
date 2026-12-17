@@ -210,7 +210,73 @@ public final class DuelChecks {
         System.out.println(high + " vs " + low + ": " + won + "/1200");
     }
 
+    private static void battlefield() throws Exception {
+        int[] list = DeckList.starter();
+        list[Duel.Card.EMBER.ordinal()] = 3;
+        list[Duel.Card.NOVA.ordinal()] = list[Duel.Card.COMET.ordinal()] = 0;
+        check(java.util.Arrays.equals(list, DeckList.decode(DeckList.encode(list))));
+        check(java.util.Arrays.equals(DeckList.starter(), DeckList.decode("UNKNOWN,")));
+        int[] illegal = list.clone();
+        illegal[0] = 4;
+        illegal[1] = 0;
+        check(!DeckList.error(illegal).isEmpty());
+        int[] costly = new int[list.length];
+        int remaining = 30;
+        for (Duel.Card c : Duel.Card.values()) {
+            if (c.cost > 2 && remaining > 0) {
+                costly[c.ordinal()] = 3;
+                remaining -= 3;
+            }
+        }
+        check(remaining == 0 && !DeckList.error(costly).isEmpty());
+        try {
+            new Duel(0, Duel.Hero.REX, Duel.Hero.LUNA, costly, list);
+            throw new AssertionError("Accepted a deck without an opening play");
+        } catch (IllegalArgumentException expected) {
+            check(!expected.getMessage().isEmpty());
+        }
+
+        Duel.Lane forge = Duel.Lane.FORGE, nexus = Duel.Lane.NEXUS, bastion = Duel.Lane.BASTION;
+        Duel game = new Duel(18, Duel.Hero.THORNE, Duel.Hero.REX, list, DeckList.starter());
+        check(!game.play(0, forge) && game.owner(forge) == -1 && game.reveal());
+        check(!game.play(0, null) && game.count(0) == 5);
+        check(game.damage(Duel.Card.EMBER, forge) == 10);
+        check(game.damage(Duel.Card.WARD, forge) == 0);
+        check(game.protection(Duel.Card.WARD, bastion) == 8);
+        check(game.protection(Duel.Card.EMBER, bastion) == 0);
+        check(game.play(0, nexus) && game.owner(nexus) == 0);
+        advance(game, 2);
+        check(game.power());
+        int wounded = game.hp(0);
+        Duel contest = copy(game);
+        check(contest.play(0, nexus) && contest.owner(nexus) == 1);
+        int before = contest.hp(0);
+        advance(contest, 3);
+        check(contest.hp(0) == before);
+        advance(game, 3);
+        check(game.hp(0) == wounded + 2);
+        int slot = 0;
+        while (!game.canPlay(slot) && slot < game.count(0)) slot++;
+        check(game.play(slot, forge) && game.held(0) == 2);
+        int shield = game.shield(0);
+        advance(game, 5);
+        check(game.shield(0) == shield + 3);
+        check(copy(game).deployed(forge) == game.deployed(forge));
+
+        for (int seed = 0; seed < 300; seed++) {
+            Duel duel = new Duel(seed, Duel.Hero.LUNA, Duel.Hero.NYX, list, DeckList.starter());
+            while (duel.winner() < 0) {
+                check(duel.turn() < 80);
+                DuelBot.takeTurn(duel, DuelBot.Level.HARD);
+                verify(duel);
+                check(!duel.played(0, Duel.Card.NOVA) && !duel.played(0, Duel.Card.COMET));
+            }
+        }
+        System.out.println("Passed lane captures, bonuses, deck validation and 300 custom duels");
+    }
+
     public static void main(String[] args) throws Exception {
+        battlefield();
         compare(DuelBot.Level.HARD, DuelBot.Level.NORMAL);
         compare(DuelBot.Level.NORMAL, DuelBot.Level.EASY);
         heroesAndGate();

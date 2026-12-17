@@ -12,10 +12,10 @@ public final class DuelBot {
         int me = g.active(), foe = 1 - me;
         if (level == Level.EASY) {
             for (int i = 0; i < g.count(me); i++) {
-                if (g.play(i)) break;
+                if (g.play(i, Duel.Lane.values()[g.turn() % 3])) break;
             }
             if (g.round() % 2 == 0) {
-                for (int i = 0; i < g.count(me); i++) if (g.play(i)) break;
+                for (int i = 0; i < g.count(me); i++) if (g.play(i, Duel.Lane.values()[g.turn() % 3])) break;
             }
             if (g.turn() >= 9) g.power();
             g.observe();
@@ -24,6 +24,16 @@ public final class DuelBot {
             boolean hard = level == Level.HARD;
             if (g.hero(me) == Duel.Hero.THORNE || g.shield(foe) >= 8
                     || g.hp(foe) <= 12 || g.gate(foe) > 0) g.power();
+            // Finish guaranteed lethal before spending energy on a random outcome.
+            if (hard && g.winner() < 0) {
+                for (int i = 0; i < g.count(me); i++) {
+                    Duel.Card card = g.hand().get(i);
+                    if (g.canPlay(i) && g.damage(card, Duel.Lane.FORGE) >= g.hp(foe) + g.shield(foe)) {
+                        g.play(i, Duel.Lane.FORGE);
+                        return;
+                    }
+                }
+            }
             if (hard && g.canEntangle() && g.strikeChance(foe) >= 70
                     && g.strikeChance(me) >= 50 && g.hp(me) > 4) g.entangle();
             if (g.gate(foe) == 0 && (!hard || g.hp(foe) + g.shield(foe) > 6 * g.energy())) {
@@ -34,7 +44,7 @@ public final class DuelBot {
                 if (g.hero(me) == Duel.Hero.LUNA && g.capacity() - g.energy() >= 3) g.power();
                 int slot = best(g, hard);
                 if (slot >= 0) {
-                    g.play(slot);
+                    g.play(slot, chooseLane(g, g.hand().get(slot), hard));
                     if (!hard && step >= 1) break;
                 } else if (g.hero(me) != Duel.Hero.LUNA || !g.power()) {
                     break;
@@ -45,6 +55,29 @@ public final class DuelBot {
             g.openGate();
         }
         if (g.winner() < 0) g.endTurn();
+    }
+
+    static Duel.Lane chooseLane(Duel g, Duel.Card card, boolean hard) {
+        int me = g.active(), foe = 1 - me;
+        if (g.damage(card, Duel.Lane.FORGE) >= g.hp(foe) + g.shield(foe)) return Duel.Lane.FORGE;
+        if (!hard && g.owner(Duel.Lane.NEXUS) != me && g.hp(me) < 100) return Duel.Lane.NEXUS;
+        if (!hard) return card.damage > 0 ? Duel.Lane.FORGE : Duel.Lane.BASTION;
+        int best = Integer.MIN_VALUE;
+        Duel.Lane choice = Duel.Lane.NEXUS;
+        for (Duel.Lane lane : Duel.Lane.values()) {
+            int score = (g.damage(card, lane) - g.damage(card)) * (g.gate(foe) > 0 ? 8 : 2)
+                    + (g.protection(card, lane) - g.protection(card)) * (g.gate(me) > 0 ? 6 : 2);
+            if (g.owner(lane) != me) {
+                if (g.held(me) == 1) score += 5;
+                if (g.owner(lane) == foe && g.held(foe) == 2) score += 7;
+                if (lane == Duel.Lane.NEXUS && (g.hp(me) < 100 || g.hp(foe) < 100)) score += 5;
+            }
+            if (score > best) {
+                choice = lane;
+                best = score;
+            }
+        }
+        return choice;
     }
 
     // Hard compares at most 255 subsets. Normal chooses one card at a time.
@@ -59,7 +92,7 @@ public final class DuelBot {
                 Duel.Card c = cards.get(i);
                 cost += g.cost(c);
                 if (cost > g.energy()) break;
-                damage += g.damage(c);
+                damage += g.damage(c, Duel.Lane.FORGE);
                 shield += g.protection(c);
                 heal += c.heal;
                 if (!g.charged(me, c.element)) elements |= 1 << c.element.ordinal();
