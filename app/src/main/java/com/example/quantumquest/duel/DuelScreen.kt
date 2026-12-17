@@ -18,16 +18,16 @@ fun DuelScreen() {
         mutableStateOf(Duel(System.nanoTime()), neverEqualPolicy())
     }
     var catalogue by rememberSaveable { mutableStateOf(false) }
-    val game = duel
-    val player = game.active() + 1
     val mint = Color(0xFF78E6C6)
     val ink = Color(0xFF0D1426)
     Surface(color = ink, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
+        val game = duel
+        val player = game.active() + 1
         Column(
             modifier = Modifier.safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("QUANTUM QUEST   /   LOCAL DUEL", color = mint, style = MaterialTheme.typography.labelLarge)
+            Text("QUANTUM QUEST   /   LOCAL DUEL   /   0.2", color = mint, style = MaterialTheme.typography.labelLarge)
             if (catalogue) {
                 Button(onClick = { catalogue = false }) { Text("Back to duel") }
                 AssetBackedCardHand()
@@ -42,6 +42,7 @@ fun DuelScreen() {
                 ) {
                     Text("Pass to Player $player", style = MaterialTheme.typography.headlineMedium)
                     Text("Turn ${game.turn()}  •  ${game.energy()} energy")
+                    Text("${game.room().title} · ${game.room().rule}", color = mint)
                     Text("Reduce your opponent to 0 HP. Shields absorb damage first. Energy refills and grows each round. Empty decks cause increasing HP loss.")
                     Button(onClick = { if (game.reveal()) duel = game }) { Text("Reveal my hand") }
                     TextButton(onClick = { catalogue = true }) { Text("Original card catalogue", color = mint) }
@@ -56,13 +57,60 @@ fun DuelScreen() {
                         Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Text("${game.room().title}   /   Round ${game.round()}", color = mint)
+                        Text(game.room().rule)
+                        Text("Next room: ${game.nextRoom().title} · Rounds left: ${game.roundsLeft()}",
+                            style = MaterialTheme.typography.bodySmall)
                         for (seat in listOf(1 - game.active(), game.active())) {
                             val label = if (seat == game.active()) "You" else "Rival"
                             Text("$label   ${game.hp(seat)} HP   •   ${game.shield(seat)} shield   •   ${game.remaining(seat)} left in deck")
                         }
+                        Surface(color = Color(0xFF1C2A45), contentColor = Color.White,
+                            shape = MaterialTheme.shapes.medium) {
+                            val quantum = duel
+                            Column(Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(if (quantum.linked()) "Entangled Sentinels" else "Quantum Sentinels",
+                                    style = MaterialTheme.typography.titleMedium, color = mint)
+                                for (seat in listOf(quantum.active(), 1 - quantum.active())) {
+                                    val label = if (seat == quantum.active()) "You" else "Rival"
+                                    val odds = quantum.strikeChance(seat)
+                                    val status = when (quantum.state(seat)) {
+                                        Duel.State.PENDING -> "$odds% strike · ${100 - odds}% guard"
+                                        Duel.State.STRIKE -> "Strike resolved"
+                                        Duel.State.GUARD -> "Guard resolved"
+                                    }
+                                    Text("$label   $status")
+                                }
+                                if (quantum.state(quantum.active()) == Duel.State.PENDING) {
+                                    Text("Strike deals ${quantum.strike()} damage. Guard adds ${quantum.guard()} shield. Fire adds 20 points to strike odds. Water subtracts 20. Odds stay between 10% and 90%.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    if (quantum.canEntangle() || quantum.linked()) {
+                                        Text("Entangle for free. Your rival’s Fire lowers your strike odds and their Water raises them. Either player can observe. One guards before the other strikes.",
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(enabled = quantum.canObserve(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink,
+                                                disabledContainerColor = ink, disabledContentColor = Color.LightGray),
+                                            onClick = { if (quantum.observe()) duel = quantum }) { Text("Observe · 1") }
+                                        if (quantum.canEntangle()) {
+                                            TextButton(onClick = { if (quantum.entangle()) duel = quantum }) {
+                                                Text("Entangle", color = mint)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Text("New Sentinel next room.", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (quantum.lastObservation().isNotEmpty()) {
+                                    Text(quantum.lastObservation(), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                         Text(game.message(), color = mint)
                         if (game.hand().indices.none { game.canPlay(it) }) {
-                            Text("No playable cards. End your turn.")
+                            Text(if (game.canObserve()) "Observe or end your turn." else "No playable cards.")
                         }
                         game.hand().forEachIndexed { slot, card ->
                             Row(
@@ -70,10 +118,10 @@ fun DuelScreen() {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(card.title, style = MaterialTheme.typography.titleMedium)
+                                    Text("${card.title} · ${card.element.name.lowercase()}", style = MaterialTheme.typography.titleMedium)
                                     Text(listOfNotNull(
-                                        "${card.damage} damage".takeIf { card.damage > 0 },
-                                        "+${card.shield} shield".takeIf { card.shield > 0 },
+                                        "${game.damage(card)} damage".takeIf { game.damage(card) > 0 },
+                                        "+${game.protection(card)} shield".takeIf { game.protection(card) > 0 },
                                         "+${card.heal} HP".takeIf { card.heal > 0 }
                                     ).joinToString("  •  "), style = MaterialTheme.typography.bodySmall)
                                 }
@@ -85,7 +133,7 @@ fun DuelScreen() {
                                         disabledContainerColor = Color(0xFF273450),
                                         disabledContentColor = Color(0xFFBAC7E2),
                                     ),
-                                ) { Text("Play · ${card.cost}") }
+                                ) { Text("Play · ${game.cost(card)}") }
                             }
                         }
                     }
