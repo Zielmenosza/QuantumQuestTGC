@@ -1,15 +1,17 @@
 'use strict';
 const $=document.getElementById('game');
 const heroes=['Thorne','Luna','Rex','Nyx'], powers=['Gain 14 shield','Gain 12 shield and recover up to 3 spent energy','Deal 12 damage','Steal up to 7 shield'];
+heroes.push(...recruits);powers.push(...talents);
 const stages=['Glass Causeway','Starlight Spire','Prism Keep','Black Sun Gate'];
 const modes=['Pass & play','Easy','Normal','Hard','Campaign'];
 const rooms=['Fire Chamber · Fire +3 damage','Aqua Mirage · Water costs 1 less','Stone Vault · Earth +4 shield','Quantum Rift · Sentinel effects +4'];
 const lanes=['Forge','Nexus','Bastion'],bonus=['+2 attack','Hold to heal 2','+2 defence'];
 const colors={FIRE:'#ff997d',EARTH:'#adeda1',WATER:'#7ce2fc',SHADOW:'#ef8ed0',QUANTUM:'#7ff9dc',ARCANE:'#cfa8ff'};
 const starter=()=>cards.map((_,i)=>+(i<30));
-const data={cleared:0,first:0,second:2,mode:4,sound:true,decks:[starter(),starter()]};
-try{Object.assign(data,JSON.parse(localStorage.getItem('qq51')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('qq51',JSON.stringify(data))}catch(e){}};
+const data={field:fresh(),cleared:0,first:0,second:2,mode:4,sound:true,decks:[starter(),starter()]};
+try{Object.assign(data,JSON.parse(localStorage.getItem('qq60')||'{}'))}catch(e){}
+let unsaved=false;
+const save=()=>{try{localStorage.setItem('qq60',JSON.stringify(data));unsaved=false}catch(e){unsaved=true}};
 let stage=Math.min(3,data.cleared),g=null,screen='home',edit=0,draft=[],tactics=false,ac;
 const boss=()=>[2,1,0,3][stage],campaign=()=>data.mode===4;
 const me=()=>g.players[g.a],foe=()=>g.players[1-g.a],room=()=>Math.floor((g.turn-1)/6)%4;
@@ -32,6 +34,7 @@ function start(){
 function finish(w,quest=false){
  if(g.win>=0)return;
  g.win=w;g.quest=quest;screen='result';
+ if(data.mode&&w===0){field().shards+=5;save()}
  if(campaign()&&w===0&&stage===data.cleared){data.cleared++;g.reward=true;save()}
 }
 function hit(p,n){
@@ -62,6 +65,9 @@ function power(){
  if(p.hero===1){p.shield+=12;g.energy=Math.min(cap(),g.energy+3)}
  if(p.hero===2)hit(foe(),12);
  if(p.hero===3){const v=Math.min(7,foe().shield);p.shield+=v;foe().shield-=v}
+ if(p.hero===4){p.shield+=7;hit(foe(),6)}
+ if(p.hero===5){p.shield+=5;p.hp=Math.min(100,p.hp+9)}
+ if(p.hero===6){p.shield+=8;if(!p.state)p.bias=clamp(p.bias+30,-40,40)}
  g.msg=heroes[p.hero]+' · '+powers[p.hero];g.log.push(g.msg);
 }
 const chance=()=>clamp(50+me().bias-(g.linked?foe().bias:0),10,90);
@@ -125,16 +131,20 @@ function endMove(){
 }
 
 function art(i,size=64){
+ if(i>=36)return emblem(i-36,size);
  const r=Math.floor(i/6),y=r===5?1018:r*209,side=r===4?174:201,f=size/side;
  const x=(i%6)*209+(209-side)/2,top=y+((r===5?236:r===4?181:209)-side)/2;
  return `<span class="art" style="width:${size}px;height:${size}px;background-size:${1254*f}px;background-position:-${x*f}px -${top*f}px"></span>`;
 }
-const tile=i=>i<30?i:[32,31,30,33][i-30];
+const portrait=h=>h<4?30+h:36+h;
+const unlocked=i=>i<30||i<30+data.cleared||(i>=34&&has(i-34));
+const tile=i=>i>=34?36+i-34:i<30?i:[32,31,30,33][i-30];
 const btn=(id,text,cls='',disabled=false)=>`<button data-action="${id}" class="${cls}" ${disabled?'disabled':''}>${text}</button>`;
-const hero=(id,h,who)=>btn(id,art(30+h)+`<div><small>${who}</small><br><strong>${heroes[h]}</strong><br>${powers[h]}</div>›`,'hero');
+const hero=(id,h,who)=>btn(id,art(portrait(h))+`<div><small>${who}</small><br><strong>${heroes[h]}</strong><br>${powers[h]}</div>›`,'hero');
 function home(){
  const cp=campaign(),r=cp?boss():data.second;
  return `<div class="banner">${art(34,122)}<h1>Quantum Quest</h1><p>Three lanes. One portal.</p></div>
+ <div class="row">${btn('map','Explore the Fracture','primary')}${btn('collection','Collection')}</div>
  <div class="spread"><h2>Choose your duel</h2>${btn('sound',data.sound?'Sound on':'Sound off','tiny')}</div>
  <div class="row">${btn('mode:4','Campaign',cp?'active':'')}${btn('mode:2','Solo',[1,2,3].includes(data.mode)?'active':'')}${btn('mode:0','Local',!data.mode?'active':'')}</div>
  ${cp?`<div class="panel"><small>CAMPAIGN · ${data.cleared}/4 CLEARED</small><h2>${stages[stage]}</h2>
@@ -148,7 +158,7 @@ function home(){
 function card(i,j){
  const [e,name]=cards[i],build=screen==='edit';
  const [c,d,s,h]=build?cards[i].slice(2):stats(i);
- const controls=build?(i>=30+data.cleared?'Win stage '+(i-29):
+ const controls=build?(!unlocked(i)?(i>=34?'Find in the Fracture':'Win stage '+(i-29)):
  `<div class="spread">${btn('minus:'+i,'−','',!draft[i])} ${draft[i]} ${btn('plus:'+i,'+','',draft[i]>=3||total()>=30)}</div>`)
  :btn('play:'+j,'Play · '+c,'primary',c>g.energy);
  return `<div class="card" style="--c:${colors[e]}"><small>${e} · ${c} ◆</small>${art(tile(i),106)}
@@ -163,7 +173,7 @@ function editor(){
 }
 function status(p,own){
  const n=own?g.a:1-g.a;
- return `<div class="spread">${art(30+p.hero,39)}<div style="flex:1"><div class="spread"><strong>${own?'You':'Rival'} · ${heroes[p.hero]}</strong><span>${p.hp} HP · ${p.shield} shield</span></div>
+ return `<div class="spread">${art(portrait(p.hero),39)}<div style="flex:1"><div class="spread"><strong>${own?'You':'Rival'} · ${heroes[p.hero]}</strong><span>${p.hp} HP · ${p.shield} shield</span></div>
  <div class="hp ${own?'me':'them'}"><i style="width:${p.hp}%"></i></div><small>${p.gate?'Portal · defend '+p.gate+' turns':'Charge '+Math.min(p.elements.size,3)+'/3'} · ${p.deck.length} left · ${p.state||'Pending'}</small></div></div>`
 }
 function battle(){
@@ -187,16 +197,16 @@ function battle(){
 }
 function render(){
  const body={
- home,edit:editor,battle,
+ home,edit:editor,battle,map:mapPage,collection,find:findPage,
  pass:()=>`<div class="panel"><h2>Pass to Player ${g.a+1}</h2>${btn('reveal','Reveal hand','primary wide')}</div>`,
- result:()=>`<div class="panel">${art(g.reward?35:30+g.players[g.win].hero,116)}<h1>${data.mode?(g.win?'Defeat':'Victory'):'Player '+(g.win+1)+' wins'}</h1><p>${g.quest?'Portal defended':'Combat'} · Turn ${g.turn}</p>${g.reward?'<p>Unlocked '+cards[stage+30][1]+'</p>':''}${btn('home','Return to setup','wide primary')}</div>`,
+ result:()=>`<div class="panel">${art(g.reward?35:portrait(g.players[g.win].hero),116)}<h1>${data.mode?(g.win?'Defeat':'Victory'):'Player '+(g.win+1)+' wins'}</h1><p>${g.quest?'Portal defended':'Combat'} · Turn ${g.turn}</p>${data.mode&&!g.win?'<p>+5 exploration shards</p>':''}${g.reward?'<p>Unlocked '+cards[stage+30][1]+'</p>':''}${btn('home','Return to setup','wide primary')}</div>`,
  quit:()=>btn('back','Resume game','wide primary')+btn('home','Abandon duel','wide'),
  rules:()=>`<h1>How to play</h1><div class="panel"><p>Win by bringing the rival to 0 HP, or play three distinct elements, pay 7 energy and hold a portal for two rival turns. Taking 2 HP damage in one rival turn breaks the portal.</p>
  <p>Tap a lane, swipe through your hand and play. Forge adds 2 to attacks. Bastion adds 2 to shield cards. Keep Nexus to heal 2 at turn start. Holding two lanes grants 3 shield.</p>
  <p>Observe for 1 energy. Fire raises strike odds by 20 points, Water lowers them. Entangle to make one Sentinel guard and the other strike. Resolved Sentinels renew every three rounds.</p>
  <p>Use each hero power once. Shields absorb hits. Player 2 starts with 8 shield. Energy refills and increases each round. Empty decks inflict increasing fatigue.</p>${btn('back','Back','primary wide')}</div>`
  };
- $.innerHTML='<header><strong>◇ QUANTUM QUEST</strong><small>0.5.1 · OFFLINE</small></header>'+body[screen]();
+ $.innerHTML='<header><strong>◇ QUANTUM QUEST</strong><small>0.6 · OFFLINE</small></header>'+(unsaved?'<p>Storage unavailable. Progress may be lost.</p>':'')+body[screen]();
 }
 function click(id){
  const [action,arg]=id.split(':'),i=Number(arg),previous=screen;
@@ -204,13 +214,13 @@ function click(id){
  switch(action){
   case 'mode':data.mode=i;break;
   case 'stage':stage=i;break;
-  case 'first':case 'second':data[action]=(data[action]+1)%4;break;
+  case 'first':case 'second':do{data[action]=(data[action]+1)%heroes.length}while(data[action]>=4&&!has(data[action]));break;
   case 'sound':data.sound=!data.sound;break;
   case 'home':stage=Math.min(3,data.cleared);screen='home';g=null;break;
   case 'rules':case 'quit':screen=action;break;
   case 'back':screen=g?'battle':'home';break;
   case 'edit':edit=i;draft=data.decks[i].slice();screen='edit';break;
-  case 'plus':draft[i]++;break;
+  case 'plus':if(unlocked(i)&&draft[i]<3&&total()<30)draft[i]++;break;
   case 'minus':draft[i]--;break;
   case 'save':data.decks[edit]=draft;screen='home';break;
   case 'reset':draft=starter();break;
@@ -219,11 +229,12 @@ function click(id){
   case 'lane':g.lane=i;tactics=false;break;
   case 'hand':case 'tactics':tactics=action==='tactics';break;
   case 'play':{let c=me().hand[i];if(play(i,g.lane)){fx=tile(c);label=cards[c][1];freq=215}break}
-  case 'power':fx=30+me().hero;label=heroes[me().hero];freq=660;power();break;
+  case 'power':fx=portrait(me().hero);label=heroes[me().hero];freq=660;power();break;
   case 'observe':observe();fx=34;label=me().state;freq=800;break;
   case 'link':g.linked=true;g.msg='Sentinels linked';break;
   case 'gate':gate();fx=34;label='Portal opened';break;
   case 'end':endMove();break;
+  default:journey(action,i);
  }
  save();render();
  if(previous!==screen||action==='end')window.scrollTo(0,0);

@@ -29,3 +29,15 @@ button.primary{background:#77f2cd;color:#07152a;border:none}button.active{border
 .flash{position:fixed;top:31%;left:50%;transform:translateX(-50%);pointer-events:none;animation:burst .86s ease-out both;text-align:center;padding:12px;background:#111b35;border:1px solid #71e8d1;border-radius:14px;z-index:5;box-shadow:0 0 40px #55ffcc55}
 .flash .art{margin:0 auto 5px}@keyframes burst{0%{opacity:0;transform:translate(-50%,80%) scale(.4)}25%,68%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-45%) scale(.85)}}
 @media(max-width:350px){main{padding:8px}.grid{grid-template-columns:1fr}.lane{font-size:11px}.row{gap:4px}}
+.chart{position:relative;margin:12px 0;border-radius:18px;overflow:hidden;border:1px solid #557692}
+.chart svg{width:100%;display:block}
+.chart small{position:absolute;left:12px;bottom:7px;color:white;text-shadow:0 1px 4px black}
+.pinpoint{position:absolute;transform:translate(-50%,-50%);min-width:58px;padding:3px 6px;background:#081b30ed;font-size:12px;color:#91ffed;border-color:currentColor;box-shadow:0 0 14px #77f2cd55}
+.pinpoint b{display:block;font:24px/1.1 Georgia,serif}
+.pinpoint:active,.selected{transform:translate(-50%,-50%);background:#ffdf9d;color:#15132c;border-color:white}
+.gold{color:#ffda87}.spread+h1{margin:12px 0 0}
+.art.sigil{background:radial-gradient(circle,#384471,#081027);border:1px solid currentColor}
+.discovery{text-align:center;background:radial-gradient(ellipse at top,#413569,#101a32);border:1px solid #8170ad;border-radius:20px;padding:28px 12px;margin:16px 0}
+.discovery .art{margin:22px auto;box-shadow:0 0 32px #dcc8ff44}
+.hero h2{font-size:18px}.hero p,.panel .caption{font-size:14px;margin:6px 0}
+.hero>.sigil{margin-right:8px}.hero>div{min-width:0;overflow-wrap:break-word}

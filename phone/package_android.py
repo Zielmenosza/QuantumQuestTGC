@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import rsa,padding
 
 ROOT=Path(__file__).resolve().parent
-PKG='za.quantumquest.playtest'
+PKG='za.quantumquest.fracture'
 def u(*a): return struct.pack('<'+'I'*len(a),*a)
 def h(*a): return struct.pack('<'+'H'*len(a),*a)
 def lp(data): return u(len(data))+data
@@ -39,8 +39,8 @@ def manifest():
     intent=tag('intent-filter',{},tag('action',{'name':'android.intent.action.MAIN'})+
                tag('category',{'name':'android.intent.category.LAUNCHER'}))
     launch=tag('activity',{'name':PKG+'.Game','exported':True},intent)
-    app=tag('application',{'label':'Quantum Quest','allowBackup':False},launch)
-    root=tag('manifest',{'package':PKG,'versionCode':6,'versionName':'0.5.1-test'},
+    app=tag('application',{'label':'Quest Fracture','allowBackup':False},launch)
+    root=tag('manifest',{'package':PKG,'versionCode':7,'versionName':'0.6.0-test'},
              tag('uses-sdk',{'minSdkVersion':26,'targetSdkVersion':34})+app)
     namespace=u(idx('android'),ns)
     offsets=blob=b''
@@ -181,6 +181,6 @@ if __name__=='__main__':
         z.writestr('AndroidManifest.xml',manifest())
         z.writestr('classes.dex',dex())
         z.writestr('assets/cards.js','const cards='+json.dumps(cards)+';')
-        for path in ('index.html','game.js','style.css'):z.write(ROOT/path,'assets/'+path)
+        for path in ('index.html','game.js','fracture.js','style.css'):z.write(ROOT/path,'assets/'+path)
         z.write(source/'res/drawable-nodpi/quest_atlas.webp','assets/art.webp')
     Path(sys.argv[1]).write_bytes(sign(out.getvalue()))
