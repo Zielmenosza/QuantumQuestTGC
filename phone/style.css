@@ -41,3 +41,14 @@ button.primary{background:#77f2cd;color:#07152a;border:none}button.active{border
 .discovery .art{margin:22px auto;box-shadow:0 0 32px #dcc8ff44}
 .hero h2{font-size:18px}.hero p,.panel .caption{font-size:14px;margin:6px 0}
 .hero>.sigil{margin-right:8px}.hero>div{min-width:0;overflow-wrap:break-word}
+.booktabs{margin-top:14px}.booktabs button{padding:8px 3px;font-size:14px}
+.filters{display:flex;flex-wrap:wrap;margin:10px 0}.filters button{margin:2px}
+.specimen{background:linear-gradient(125deg,#202f50,#111427);border-radius:14px;border:1px solid var(--tone);border-left:5px solid var(--tone);padding:10px;margin:12px 0}
+.specimen .spread:first-child{color:var(--tone);margin-bottom:10px}
+.specimen h2{font-size:18px;margin:0}
+.specimen .caption{font-size:13px;color:#c4d8f6;margin-top:6px}
+.cosmic{background:linear-gradient(125deg,#11324c,#512454,#114c54,#11324c);background-size:300% 100%;animation:glow 5s linear infinite alternate}
+@keyframes glow{to{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){.cosmic{animation:none}}
+.odds{display:grid;grid-template-columns:1.2fr 1fr 1fr;padding:8px 0;font-size:14px;text-align:right;border-bottom:1px solid #334461}
+.odds>*:first-child{text-align:left}

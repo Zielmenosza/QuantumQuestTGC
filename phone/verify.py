@@ -47,7 +47,7 @@ assert not z.testzip()
 dex=z.read('classes.dex')
 assert dex[:8]==b'dex\n035\0' and num(dex,32)==len(dex)
 assert hashlib.sha1(dex[32:]).digest()==dex[12:32] and zlib.adler32(dex[12:])==num(dex,8)
-assert b'Lza/quantumquest/fracture/Game;' in dex and b'file:///android_asset/index.html' in dex
+assert b'Lza/quantumquest/fracture061/Game;' in dex and b'file:///android_asset/index.html' in dex
 xml=z.read('AndroidManifest.xml')
 assert num(xml,4)==len(xml)
 p=8
@@ -63,6 +63,6 @@ while p<len(xml):
     if kind==0x102: stack.append(strings[num(xml,p+20)])
     if kind==0x103: assert stack.pop()==strings[num(xml,p+20)]
     p+=n
-assert p==len(xml) and not stack and 'za.quantumquest.fracture.Game' in strings and 'uses-permission' not in strings
+assert p==len(xml) and not stack and 'za.quantumquest.fracture061.Game' in strings and 'uses-permission' not in strings
 print('RSA signature, v2 content digest, ZIP, DEX checksums and XML structure passed')
 print('SHA-256',hashlib.sha256(raw).hexdigest())

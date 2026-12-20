@@ -9,14 +9,13 @@ const effects=['Earn 1 extra shard per scan.','Earn 4 extra shards at each beaco
 const finds=cards.slice(34).map(c=>c[1]).concat(recruits,relics);
 const pools=[[0,1,2],[4,5],[7,8]],myths=[3,6,9];
 const kind=i=>i<4?'Card':i<7?'Hero':'Relic';
-const tier=i=>myths.includes(i)?'Super rare':[2,5,8].includes(i)?'Rare':'Field';
-const cost=i=>tier(i)==='Rare'?80:20;
+const cost=i=>[2,5,8].includes(i)?80:20;
 const regions=['Glasswater','The Drowned Crown','Ember Reach','Veil of Stars'];
-const fresh=()=>({sector:1,sites:[],visited:[],scans:0,misses:0,shards:0,owned:[],equipped:-1});
+const fresh=()=>({sector:1,sites:[],visited:[],scans:0,misses:0,shards:0,copies:[],owned:[],equipped:-1});
 let site=-1,prize=null;
 const field=()=>data.field;
 const has=i=>field().owned.includes(i);
-const odds=n=>n>=599?1:(10+Math.max(0,n-299))/10000;
+
 const pick=list=>list[Math.floor(Math.random()*list.length)];
 function generate(){
  const f=field(),sites=[0,1,2];
@@ -30,41 +29,84 @@ function available(n){
  const v=field().visited;
  return Number.isInteger(n)&&n>=0&&n<4&&!v.includes(n)&&(n===3?v.length===2:v.length<2);
 }
-function obtain(i,bonus){
+// One ticket out of a million. The rarest bands come first.
+// Protection and special sites move only the lower boundaries.
+const ranks=['Common','Uncommon','Rare','Epic','Legendary','Mythical','Celestial','Singularity'];
+const hues=['#edf5ff','#90f5af','#7fc7ff','#d3a0ff','#ffb36a','#ff888c','#ffe187','#93ffef'];
+const base=[648889,250000,80000,20000,1000,100,10,1];
+function boundaries(misses,boost=0){
+ const protection=misses>=599?1000000:1111+100*Math.max(0,misses-299);
+ // Displace Common first. On the guarantee roll all lower bands disappear.
+ return [1,11,111,protection,protection+20000,protection+100000+boost,protection+350000+boost];
+}
+function rankOf(ticket,limits){
+ for(let k=0;k<limits.length;k++)if(ticket<limits[k])return 7-k;
+ return 0;
+}
+const ticket=()=>Math.floor(Math.random()*1000000);
+const odds=n=>boundaries(n)[3]/1000000;
+function draw(n,boost){
+ const rank=rankOf(ticket(),boundaries(n,boost));
+ return [rank,rank>=4?0:n+1];
+}
+function edition(i,rank,source){
+ const f=field();
+ const copy={i,rank,source,sector:f.sector,scan:f.scans,time:Date.now(),star:false};
+ f.copies.push(copy);
+ return f.copies.length;
+}
+function obtain(i,bonus,rank,source){
  const f=field(),duplicate=has(i);
- if(duplicate)bonus+=myths.includes(i)?40:tier(i)==='Rare'?8:3;
+ if(duplicate)bonus+=myths.includes(i)?40:cost(i)===80?8:3;
  else f.owned.push(i);
  f.shards+=bonus;
- prize={i,bonus,duplicate};screen='find';
+ const serial=edition(i,rank,source);
+ prize={i,bonus,duplicate,serial};screen='find';
 }
 function scan(n,focus){
  const f=field();
  if(screen!=='map'||site!==n||!available(n)||(focus&&f.shards<3))return;
  if(focus)f.shards-=3;
  const pool=pools[f.sites[n]],missing=myths.filter(i=>!has(i));
- let i;
- if(Math.random()<odds(f.misses)){
-  i=pick(missing.length?missing:myths);f.misses=0;
- }else{
-  f.misses++;
-  const rare=Math.random()<(focus ? .40 : n===3 ? .25 : .10);
-  i=rare?pool[pool.length-1]:pick(pool.slice(0,-1));
- }
+ const [rank,next]=draw(f.misses,focus?300000:n===3?150000:0);
+ f.misses=next;
+ const i=rank>=4?pick(missing.length?missing:myths):
+  rank>=2?pool[pool.length-1]:pick(pool.slice(0,-1));
  f.visited.push(n);f.scans++;
- obtain(i,1+(f.equipped===7?1:f.equipped===8&&n===3?4:f.equipped===9?2:0));
+ const bonus=1+(f.equipped===7?1:f.equipped===8&&n===3?4:f.equipped===9?2:0);
+ obtain(i,bonus,rank,(focus?'Focused ':'')+(n===3?'Beacon':places[f.sites[n]]));
  site=-1;
+}
+let filter=-1,sheet=0,report=null;
+function simulate(count){
+ if(![1000,1000000].includes(count))return;
+ const totals=base.map(()=>0);
+ let misses=0,longest=0;
+ const tables=Array.from({length:600},(_,n)=>boundaries(n));
+ for(let j=0;j<count;j++){
+  const r=rankOf(ticket(),tables[misses]);
+  longest=Math.max(longest,misses+1);
+  misses=r>=4?0:misses+1;
+  totals[r]++;
+ }
+ report={count,totals,longest};
 }
 function journey(action,i){
  const f=field();
  switch(action){
   case 'map':if(!f.sites.length)generate();site=-1;screen='map';break;
-  case 'collection':screen='collection';break;
+  case 'collection':case 'lab':screen=action;break;
+  case 'vault':screen='vault';filter=-1;sheet=0;break;
+  case 'filter':filter=i;sheet=0;break;
+  case 'sheet':sheet=i;break;
+  case 'star':if(f.copies[i-1])f.copies[i-1].star=!f.copies[i-1].star;break;
+  case 'simulate':simulate(i);break;
   case 'site':if(screen==='map'&&available(i))site=i;break;
   case 'scan':case 'focus':scan(i,action==='focus');break;
   case 'next':if(screen==='map'&&f.visited.length===3){f.sector++;generate();site=-1}break;
   case 'craft':
    if(screen==='collection'&&finds[i]&&!has(i)&&!myths.includes(i)&&f.shards>=cost(i)){
-    f.shards-=cost(i);obtain(i,0);
+    f.shards-=cost(i);obtain(i,0,cost(i)===80?2:0,'Crafted');
    }break;
   case 'equip':
    if(!has(i))break;
@@ -85,25 +127,56 @@ function useFind(i){
  const on=i>=7?field().equipped===i:data.first===i;
  return btn('equip:'+i,on?'Equipped':i>=7?'Equip relic':'Lead duels','tiny',on);
 }
+function specimen(serial,large=false){
+ const copy=field().copies[serial-1],{i,rank,time,source,sector,scan,star}=copy;
+ const code='#'+String(serial).padStart(6,'0');
+ return `<div class="specimen ${rank===7?'cosmic':''}" style="--tone:${hues[rank]}">
+ <div class="spread"><strong>${ranks[rank]} · ${kind(i)}</strong>${btn('star:'+serial,(star?'★ ':'☆ ')+code,'tiny')}</div>
+ <div class="spread">${art(36+i,large?92:54)}<div style="flex:1;margin-left:8px"><h2>${finds[i]}</h2>${large?details(i):''}
+ <div class="caption">${source} · Sector ${sector} · Scan ${scan}<br>${new Date(time).toLocaleString()}</div></div></div></div>`;
+}
 function findPage(){
- const {i,bonus,duplicate}=prize;
- return '<div class="discovery"><small>'+tier(i).toUpperCase()+' · '+kind(i)+'</small>'+art(36+i,130)+
- '<h1>'+finds[i]+'</h1><p>'+details(i)+'</p><p class="me">'+(duplicate?'Duplicate converted':'Added to collection')+(bonus?' · +'+bonus+' shards':'')+'</p>'+
- useFind(i)+'</div>'+btn('map','Return to map','primary wide')+btn('collection','Collection','wide');
+ const {i,bonus,duplicate,serial}=prize;
+ return fieldHeader()+specimen(serial,true)+'<p class="me">'+(duplicate?'Extra copy kept':'New unlock')+(bonus?' · +'+bonus+' shards':'')+'</p>'+
+ useFind(i)+btn('map','Return to map','primary wide')+btn('vault','Open inventory','wide');
 }
 function fieldHeader(){
  const f=field();
  return '<div class="spread">'+btn('home','‹ Duels','tiny')+'<strong class="me">'+f.shards+' shards</strong>'+btn(screen==='map'?'collection':'map',screen==='map'?'Collection · '+f.owned.length+'/10':'Map','tiny')+'</div>';
 }
+function tabs(){
+ return fieldHeader()+'<div class="row booktabs">'+['collection','vault','lab'].map((id,j)=>btn(id,['Unlocks','Inventory','Odds lab'][j],screen===id?'active':'')).join('')+'</div>';
+}
 function progress(){
  const f=field();
- return '<div class="panel"><div class="spread"><strong>Super rare</strong><b class="gold">'+(odds(f.misses)*100).toFixed(2)+'% next</b></div>'+
+ return '<div class="panel"><div class="spread"><strong>Legendary or better</strong><b class="gold">'+(odds(f.misses)*100).toFixed(3)+'%</b></div>'+
  '<div class="hp gold"><i style="width:'+f.misses/6+'%"></i></div><small>Guaranteed within '+(600-f.misses)+' scans · '+f.scans+' total scans</small>'+
- '<p class="caption">Any site can drop a super rare. Odds rise after 300 misses. A hit resets the count. No repeats until you have all three.</p></div>';
+ '<p class="caption">Odds rise after 300 misses. Any Legendary or higher resets the count. Collect all three special designs before repeats.</p></div>';
+}
+function vault(){
+ const copies=field().copies,ids=[];
+ for(let k=copies.length-1;k>=0;k--){
+  const c=copies[k];
+  if(filter===-1||(filter===8?c.star:c.rank===filter))ids.push(k+1);
+ }
+ const last=Math.max(0,Math.ceil(ids.length/12)-1);
+ sheet=Math.min(last,Math.max(0,sheet));
+ return tabs()+'<h1>Inventory · '+copies.length+'</h1><p>Tap a serial to star a copy. Numbers are local to this save. Editions share battle stats.</p><div class="filters">'+
+ [-1,8,7,6,5,4,3,2,1,0].map(k=>btn('filter:'+k,k===-1?'All':k===8?'★ Starred':ranks[k],'tiny '+(filter===k?'active':''))).join('')+'</div>'+
+ (ids.length?ids.slice(sheet*12,sheet*12+12).map(x=>specimen(x)).join(''):'<p>No copies here yet. Try another filter or explore a site.</p>')+
+ (last?'<div class="spread">'+btn('sheet:'+(sheet-1),'Newer','',!sheet)+(sheet+1)+' / '+(last+1)+btn('sheet:'+(sheet+1),'Older','',sheet===last)+'</div>':'');
+}
+function lab(){
+ return tabs()+'<h1>Odds lab</h1><p>Test standard scans from zero misses with protection. No items or progress change.</p>'+
+ '<div class="row">'+btn('simulate:1000','Run 1,000')+btn('simulate:1000000','Run 1 million','primary')+'</div>'+
+ '<div class="panel"><div class="odds"><b>Edition</b><b>Base</b><b>Simulated</b></div>'+
+ ranks.map((r,k)=>`<div class="odds"><strong style="color:${hues[k]}">${r}</strong><span>${base[k]/10000}%</span><span>${report?report.totals[k].toLocaleString():'–'}</span></div>`).join('')+'</div>'+
+ (report?'<p>'+report.count.toLocaleString()+' trials · longest run including hit or last scan '+report.longest+'.</p>':'')+
+ '<p>After 300 misses, Legendary gains 0.01 percentage points per scan. Scan 600 guarantees Legendary or higher. Mythical, Celestial and Singularity odds stay fixed.</p>'+progress();
 }
 function collection(){
- return fieldHeader()+'<h1>Field collection</h1><p>Equip one relic for exploration. Choose a hero for Player 1. Swap cards in My deck. Duplicate finds become shards.</p>'+progress()+
- finds.map((name,i)=>'<div class="hero">'+art(36+i,58)+'<div><small class="'+(myths.includes(i)?'gold':'me')+'">'+tier(i)+' · '+kind(i)+(has(i)?' · Owned':' · Locked')+'</small><h2>'+name+'</h2><p>'+details(i)+'</p>'+useFind(i)+'</div></div>').join('')+fieldHeader();
+ return tabs()+'<h1>Field collection · '+field().owned.length+'/10</h1><p>Choose one relic and a hero. Edit your deck to use cards. Each find gets its own edition in Inventory.</p>'+
+ finds.map((name,i)=>'<div class="hero">'+art(36+i,58)+'<div><small class="me">'+kind(i)+' · '+(has(i)?'Owned':'Locked')+'</small><h2>'+name+'</h2><p>'+details(i)+'</p>'+useFind(i)+'</div></div>').join('')+fieldHeader();
 }
 // The map uses a shared viewBox so touch targets line up at different screen widths.
 const points=[[18,58],[49,36],[82,63],[80,17]];
@@ -138,8 +211,8 @@ function mapPage(){
  else if(available(n)){
   const pool=pools[f.sites[n]];
   controls='<div class="panel"><small>Possible '+kind(pool[0]).toLowerCase()+' finds</small><h2>'+pool.map(i=>finds[i]).join(' / ')+'</h2>'+
-  '<p class="caption">If no super rare drops, the chance of '+finds[pool[pool.length-1]]+' is '+(n===3?25:10)+'%. Focus raises it to 40%.</p><div class="row">'+
-  btn('scan:'+n,'Observe · Free','primary')+btn('focus:'+n,'Focus · 3 shards','',f.shards<3)+'</div></div>';
+  '<p class="caption">'+(f.misses===599?'Legendary or better guaranteed. Save your shards.':finds[pool[pool.length-1]]+' · Rare or Epic '+(n===3?25:10)+'%. Focus raises it to 40%.')+'</p><div class="row">'+
+  btn('scan:'+n,'Observe · Free','primary')+btn('focus:'+n,'Focus · 3 shards','',f.shards<3||f.misses===599)+'</div></div>';
  }else if(f.visited.length===2)controls='<p class="gold">Beacon open! Tap the star for a better chance at a rare find.</p>';
  return fieldHeader()+'<h1>'+regions[(f.sector-1)%4]+'</h1><small>THE FRACTURE · SIMULATED MAP</small>'+chart()+controls+progress()+'<p class="caption">Win a solo or campaign duel for 5 shards. Craft missing field and rare finds in Collection.</p>';
 }

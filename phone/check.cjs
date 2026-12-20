@@ -44,7 +44,7 @@ click('site:1');click('scan:1');click('map');
 assert(!available(2)&&available(3));
 click('site:3');click('scan:3');click('map');click('next');
 assert.equal(field().sector,2);assert.equal(field().scans,3);
-assert.deepEqual(JSON.parse(localStorage.getItem('qq60')).field,field());
+assert.deepEqual(JSON.parse(localStorage.getItem('qq061')).field,field());
 const random=Math.random;
 Math.random=()=>0.999999;
 data.field=fresh();
@@ -55,7 +55,7 @@ for(let k=1;k<=1800;k++){
  assert.equal(field().misses,k%600);
  assert.equal(myths.filter(has).length,Math.floor(k/600));
 }
-assert.equal(odds(299),.001);assert.equal(odds(300),.0011);
+assert.equal(odds(299),.001111);assert.equal(odds(300),.001211);
 assert.equal(odds(599),1);
 data.field=fresh();click('map');Math.random=()=>0;
 click('site:0');click('scan:0');assert(has(3));
@@ -83,5 +83,29 @@ for(let n=1;n<=600;n++){
  mean+=survival;survival*=1-odds(n-1);
  if([10,100,300,379,490,600].includes(n))console.log(n,(100*(1-survival)).toFixed(3)+'%');
 }
-console.log('Mean scans to next super rare:',mean.toFixed(2));
+console.log('Mean scans to Legendary or higher:',mean.toFixed(2));
+`);
+run(`
+const counts=base.map(()=>0),limits=boundaries(0);
+for(let k=0;k<1000000;k++)counts[rankOf(k,limits)]++;
+assert.deepEqual(counts,[648889,250000,80000,20000,1000,100,10,1]);
+assert.equal(rankOf(110,boundaries(599)),5);
+assert.equal(rankOf(111,boundaries(599)),4);
+for(const boost of [0,150000,300000]){
+ const cuts=boundaries(598,boost);
+ assert.equal(cuts[5]-cuts[3],100000+boost);
+ assert.equal(cuts[2],111);
+}
+click('home');click('collection');click('vault');click('star:1');click('filter:8');
+assert(field().copies[0].star&&$.innerHTML.includes('#000001'));
+assert.equal(field().copies[0].rank,7);
+assert.equal(field().copies[1].source,'Crafted');
+assert.equal(field().copies.length,4);
+const before=JSON.stringify(data);
+click('lab');click('simulate:1000000');
+assert.equal(report.totals.reduce((a,b)=>a+b,0),1000000);
+assert(report.longest<=600);
+assert.equal(before,JSON.stringify(data));
+assert.equal(localStorage.getItem('qq061'),before);
+console.log('Eight exact probability bands, protected rolls, local serials, stars and isolated million-scan simulation passed');
 `);

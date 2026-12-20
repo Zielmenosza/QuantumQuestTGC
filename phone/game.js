@@ -9,9 +9,9 @@ const lanes=['Forge','Nexus','Bastion'],bonus=['+2 attack','Hold to heal 2','+2 
 const colors={FIRE:'#ff997d',EARTH:'#adeda1',WATER:'#7ce2fc',SHADOW:'#ef8ed0',QUANTUM:'#7ff9dc',ARCANE:'#cfa8ff'};
 const starter=()=>cards.map((_,i)=>+(i<30));
 const data={field:fresh(),cleared:0,first:0,second:2,mode:4,sound:true,decks:[starter(),starter()]};
-try{Object.assign(data,JSON.parse(localStorage.getItem('qq60')||'{}'))}catch(e){}
+try{Object.assign(data,JSON.parse(localStorage.getItem('qq061')||'{}'))}catch(e){}
 let unsaved=false;
-const save=()=>{try{localStorage.setItem('qq60',JSON.stringify(data));unsaved=false}catch(e){unsaved=true}};
+const save=()=>{try{localStorage.setItem('qq061',JSON.stringify(data));unsaved=false}catch(e){unsaved=true}};
 let stage=Math.min(3,data.cleared),g=null,screen='home',edit=0,draft=[],tactics=false,ac;
 const boss=()=>[2,1,0,3][stage],campaign=()=>data.mode===4;
 const me=()=>g.players[g.a],foe=()=>g.players[1-g.a],room=()=>Math.floor((g.turn-1)/6)%4;
@@ -197,7 +197,7 @@ function battle(){
 }
 function render(){
  const body={
- home,edit:editor,battle,map:mapPage,collection,find:findPage,
+ home,edit:editor,battle,map:mapPage,collection,find:findPage,vault,lab,
  pass:()=>`<div class="panel"><h2>Pass to Player ${g.a+1}</h2>${btn('reveal','Reveal hand','primary wide')}</div>`,
  result:()=>`<div class="panel">${art(g.reward?35:portrait(g.players[g.win].hero),116)}<h1>${data.mode?(g.win?'Defeat':'Victory'):'Player '+(g.win+1)+' wins'}</h1><p>${g.quest?'Portal defended':'Combat'} · Turn ${g.turn}</p>${data.mode&&!g.win?'<p>+5 exploration shards</p>':''}${g.reward?'<p>Unlocked '+cards[stage+30][1]+'</p>':''}${btn('home','Return to setup','wide primary')}</div>`,
  quit:()=>btn('back','Resume game','wide primary')+btn('home','Abandon duel','wide'),
@@ -206,7 +206,7 @@ function render(){
  <p>Observe for 1 energy. Fire raises strike odds by 20 points, Water lowers them. Entangle to make one Sentinel guard and the other strike. Resolved Sentinels renew every three rounds.</p>
  <p>Use each hero power once. Shields absorb hits. Player 2 starts with 8 shield. Energy refills and increases each round. Empty decks inflict increasing fatigue.</p>${btn('back','Back','primary wide')}</div>`
  };
- $.innerHTML='<header><strong>◇ QUANTUM QUEST</strong><small>0.6 · OFFLINE</small></header>'+(unsaved?'<p>Storage unavailable. Progress may be lost.</p>':'')+body[screen]();
+ $.innerHTML='<header><strong>◇ QUANTUM QUEST</strong><small>0.6.1 · OFFLINE</small></header>'+(unsaved?'<p>Storage unavailable. Progress may be lost.</p>':'')+body[screen]();
 }
 function click(id){
  const [action,arg]=id.split(':'),i=Number(arg),previous=screen;
@@ -237,7 +237,7 @@ function click(id){
   default:journey(action,i);
  }
  save();render();
- if(previous!==screen||action==='end')window.scrollTo(0,0);
+ if(previous!==screen||action==='end'||action==='sheet')window.scrollTo(0,0);
  if(fx>=0)$.insertAdjacentHTML('beforeend',`<div class="flash">${art(fx,94)}${label}</div>`);
  if(data.sound)try{
    if(!ac)ac=new AudioContext();
