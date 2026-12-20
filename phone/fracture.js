@@ -91,9 +91,38 @@ function simulate(count){
  }
  report={count,totals,longest};
 }
+const recipes=[4,0,1,7,2,5,8];
+let quote=-1;
+function forge(){
+ return fieldHeader()+`<h1>Echo Forge</h1>
+ <div class="panel"><h2 class="gold">${data.echoes} Quantum Echoes</h2>
+ <p>Play a card and finish a Solo or Campaign duel. Earn 15 for a win or 10 for a loss. Keep every card.</p>
+ ${data.taught?'':btn('learn','Learn with Thorne · earn 20','wide')}</div>
+ <p>Choose one missing design. You keep your shards. Legendary treasures are found only by exploring.</p>`+
+ recipes.map(i=>`<div class="hero">${art(36+i,55)}<div><small>${kind(i)} · ${cost(i)===20?'Common':'Rare'}</small><h2>${finds[i]}</h2>
+ <p>${details(i)}</p>${has(i)?useFind(i):btn('quote:'+i,'Craft · '+cost(i)+' Echoes','tiny',data.echoes<cost(i))}</div></div>`).join('')+
+ btn('quote:10','Exchange 10 Echoes for 3 shards','wide',data.echoes<10)+btn('collection','Back to collection','wide');
+}
+function price(i){return i===10?10:cost(i)}
+function allowed(i){return (i===10||(recipes.includes(i)&&!has(i)))&&data.echoes>=price(i)}
+function confirmEcho(){
+ return `<div class="discovery">${art(quote===10?34:36+quote,85)}<h1>${quote===10?'3 shards':finds[quote]}</h1>
+ <p>Spend ${price(quote)} of your ${data.echoes} Echoes? You’ll have ${data.echoes-price(quote)} left.</p>
+ ${btn('redeem:'+quote,'Confirm','primary wide')}${btn('forge','Cancel','wide')}</div>`;
+}
+function redeem(i){
+ if(screen!=='confirmEcho'||quote!==i||!allowed(i))return;
+ data.echoes-=price(i);quote=-1;
+ if(i===10){field().shards+=3;screen='forge'}
+ else obtain(i,0,cost(i)===20?0:2,'Echo Forge');
+}
+
 function journey(action,i){
  const f=field();
  switch(action){
+  case 'forge':quote=-1;g=null;screen='forge';break;
+  case 'quote':if(screen==='forge'&&allowed(i)){quote=i;screen='confirmEcho'}break;
+  case 'redeem':redeem(i);break;
   case 'map':if(!f.sites.length)generate();site=-1;screen='map';break;
   case 'collection':case 'lab':screen=action;break;
   case 'vault':screen='vault';filter=-1;sheet=0;break;
@@ -133,12 +162,12 @@ function specimen(serial,large=false){
  return `<div class="specimen ${rank===7?'cosmic':''}" style="--tone:${hues[rank]}">
  <div class="spread"><strong>${ranks[rank]} · ${kind(i)}</strong>${btn('star:'+serial,(star?'★ ':'☆ ')+code,'tiny')}</div>
  <div class="spread">${art(36+i,large?92:54)}<div style="flex:1;margin-left:8px"><h2>${finds[i]}</h2>${large?details(i):''}
- <div class="caption">${source} · Sector ${sector} · Scan ${scan}<br>${new Date(time).toLocaleString()}</div></div></div></div>`;
+ <div class="caption">${source}${source==='Echo Forge'||source==='Crafted'?'':' · Sector '+sector+' · Scan '+scan}<br>${new Date(time).toLocaleString()}</div></div></div></div>`;
 }
 function findPage(){
  const {i,bonus,duplicate,serial}=prize;
  return fieldHeader()+specimen(serial,true)+'<p class="me">'+(duplicate?'Extra copy kept':'New unlock')+(bonus?' · +'+bonus+' shards':'')+'</p>'+
- useFind(i)+btn('map','Return to map','primary wide')+btn('vault','Open inventory','wide');
+ useFind(i)+(field().copies[serial-1].source==='Echo Forge'?btn('forge','Back to Echo Forge','primary wide')+btn('collection','Collection','wide'):btn('map','Return to map','primary wide'))+btn('vault','Open inventory','wide');
 }
 function fieldHeader(){
  const f=field();
@@ -175,7 +204,7 @@ function lab(){
  '<p>After 300 misses, Legendary gains 0.01 percentage points per scan. Scan 600 guarantees Legendary or higher. Mythical, Celestial and Singularity odds stay fixed.</p>'+progress();
 }
 function collection(){
- return tabs()+'<h1>Field collection · '+field().owned.length+'/10</h1><p>Choose one relic and a hero. Edit your deck to use cards. Each find gets its own edition in Inventory.</p>'+
+ return tabs()+btn('forge','Echo Forge · '+data.echoes+' Echoes','wide lesson')+'<h1>Field collection · '+field().owned.length+'/10</h1><p>Choose one relic and a hero. Edit your deck to use cards. Each find gets its own edition in Inventory.</p>'+
  finds.map((name,i)=>'<div class="hero">'+art(36+i,58)+'<div><small class="me">'+kind(i)+' · '+(has(i)?'Owned':'Locked')+'</small><h2>'+name+'</h2><p>'+details(i)+'</p>'+useFind(i)+'</div></div>').join('')+fieldHeader();
 }
 // The map uses a shared viewBox so touch targets line up at different screen widths.

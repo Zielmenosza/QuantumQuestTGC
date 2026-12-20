@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import rsa,padding
 
 ROOT=Path(__file__).resolve().parent
-PKG='za.quantumquest.fracture061'
+PKG='za.quantumquest.fracture062'
 def u(*a): return struct.pack('<'+'I'*len(a),*a)
 def h(*a): return struct.pack('<'+'H'*len(a),*a)
 def lp(data): return u(len(data))+data
@@ -39,8 +39,8 @@ def manifest():
     intent=tag('intent-filter',{},tag('action',{'name':'android.intent.action.MAIN'})+
                tag('category',{'name':'android.intent.category.LAUNCHER'}))
     launch=tag('activity',{'name':PKG+'.Game','exported':True},intent)
-    app=tag('application',{'label':'Quest Vault','allowBackup':False},launch)
-    root=tag('manifest',{'package':PKG,'versionCode':8,'versionName':'0.6.1-test'},
+    app=tag('application',{'label':'Quest Echoes','allowBackup':False},launch)
+    root=tag('manifest',{'package':PKG,'versionCode':9,'versionName':'0.6.2-test'},
              tag('uses-sdk',{'minSdkVersion':26,'targetSdkVersion':34})+app)
     namespace=u(idx('android'),ns)
     offsets=blob=b''

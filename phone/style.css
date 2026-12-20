@@ -52,3 +52,10 @@ button.primary{background:#77f2cd;color:#07152a;border:none}button.active{border
 @media(prefers-reduced-motion:reduce){.cosmic{animation:none}}
 .odds{display:grid;grid-template-columns:1.2fr 1fr 1fr;padding:8px 0;font-size:14px;text-align:right;border-bottom:1px solid #334461}
 .odds>*:first-child{text-align:left}
+.coach{display:flex;align-items:center;padding:7px 9px;margin-bottom:8px;background:#1e2943;border:1px solid #c19d5a;border-radius:12px;font-size:14px}
+.coach .art{margin-right:10px}
+.coach>div{flex:1}
+.coach .tiny{padding:3px 8px;min-height:30px;margin-bottom:4px}
+button.guide{outline:2px solid #ffda83;outline-offset:1px;box-shadow:0 0 15px #fcb84380;opacity:1;background:#ffe3a8;color:#172135}
+button.guide .me,button.guide .them{color:#172135}
+button.lesson{background:linear-gradient(115deg,#403459,#1e2e4f);border-color:#d7b374;color:#ffe2ac}

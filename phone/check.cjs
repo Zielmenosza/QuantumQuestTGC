@@ -44,7 +44,7 @@ click('site:1');click('scan:1');click('map');
 assert(!available(2)&&available(3));
 click('site:3');click('scan:3');click('map');click('next');
 assert.equal(field().sector,2);assert.equal(field().scans,3);
-assert.deepEqual(JSON.parse(localStorage.getItem('qq061')).field,field());
+assert.deepEqual(JSON.parse(localStorage.getItem('qq062')).field,field());
 const random=Math.random;
 Math.random=()=>0.999999;
 data.field=fresh();
@@ -106,6 +106,48 @@ click('lab');click('simulate:1000000');
 assert.equal(report.totals.reduce((a,b)=>a+b,0),1000000);
 assert(report.longest<=600);
 assert.equal(before,JSON.stringify(data));
-assert.equal(localStorage.getItem('qq061'),before);
+assert.equal(localStorage.getItem('qq062'),before);
 console.log('Eight exact probability bands, protected rolls, local serials, stars and isolated million-scan simulation passed');
+`);
+run(`
+data.field=fresh();data.echoes=0;data.mode=0;data.first=2;
+click('home');
+const deckState=JSON.stringify(data.decks),cleared=data.cleared;
+click('learn');click('end');assert.equal(g.step,0);
+click('home');assert(!data.taught&&data.echoes===0);
+const oldRandom=Math.random;
+for(const roll of [0,.99]){
+ click('learn');
+ const step=id=>{
+  assert($.innerHTML.includes('data-action="'+id+'"'));
+  assert.equal(lesson[g.step][0],id);click(id);
+ };
+ step('lane:0');step('play:0');assert.equal(foe().hp,98);
+ step('lane:2');step('play:0');assert.equal(me().shield,8);
+ step('end');assert.equal(me().hp,96);assert.equal(g.energy,3);
+ step('tactics');step('power');assert.equal(me().shield,14);
+ assert.equal(chance(),70);
+ Math.random=()=>roll;step('observe');Math.random=oldRandom;
+ assert.equal(screen,'graduation');assert.equal(me().shield,roll?22:14);
+ assert.equal(foe().hp,roll?98:86);assert.equal(data.echoes,20);
+ assert.equal(data.mode,0);assert.equal(data.first,2);
+ assert.equal(data.cleared,cleared);assert.equal(JSON.stringify(data.decks),deckState);
+}
+click('forge');click('quote:6');click('quote:5');assert.equal(screen,'forge');
+click('quote:4');click('forge');click('redeem:4');assert.equal(data.echoes,20);
+click('quote:4');click('redeem:0');assert.equal(data.echoes,20);
+click('redeem:4');click('redeem:4');assert.equal(data.echoes,0);
+assert(has(4)&&field().copies.length===1&&field().copies[0].source==='Echo Forge');
+click('equip:4');assert.equal(data.first,4);
+for(const [mode,win,played,amount] of [[0,0,true,0],[1,1,false,0],[2,1,true,10],[3,0,true,15],[4,1,true,10]]){
+ data.mode=mode;const old=data.echoes;start();
+ if(played)assert(play(0,0));
+ finish(win);finish(win);assert.equal(data.echoes,old+amount);
+}
+click('forge');const shards=field().shards;
+click('quote:10');click('redeem:10');click('redeem:10');
+assert.equal(field().shards,shards+3);assert.equal(data.echoes,25);
+assert.equal(JSON.parse(localStorage.getItem('qq062')).echoes,25);
+click('quote:4');assert.equal(screen,'forge');
+console.log('Thorne lesson, both Sentinel outcomes, replay, compensation and Echo crafting passed');
 `);
